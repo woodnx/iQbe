@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.3.1](https://github.com/woodnx/iQbe/compare/v4.3.0...v4.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* build 時に migate を実行するように ([b877270](https://github.com/woodnx/iQbe/commit/b877270502cade653fcd09a52b08924399bbecfd))
+* library から演習する際に，他のworkbook が混入する問題を修正 ([1e41bc5](https://github.com/woodnx/iQbe/commit/1e41bc5b9e32813038960058f008cbb55f975025))
+
 ## [4.3.0](https://github.com/woodnx/iQbe/compare/v4.2.0...v4.3.0) (2026-11-09)
 
 
