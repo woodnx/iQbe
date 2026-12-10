@@ -356,6 +356,7 @@ integration("MySQL API integration", () => {
     qid: string;
     judgement: number;
     pressedWord: number;
+    clientAttemptId: string;
     reviewSessionItemId?: string;
   }) =>
     app.request("/api/practice", {
@@ -1328,6 +1329,188 @@ integration("MySQL API integration", () => {
       expect(columns.rows.map(({ name }) => name)).not.toContain(
         "retry_due_at",
       );
+    });
+
+    describe("answers through POST /api/practice", () => {
+      const at = (time: string) => jst(`2026-11-28T${time}`);
+      const answer = (
+        qid: string,
+        judgement: number,
+        time: string,
+        reviewSessionItemId?: string,
+      ) =>
+        atMorning(
+          () =>
+            postPractice({
+              qid,
+              judgement,
+              pressedWord: 0,
+              clientAttemptId: randomUUID(),
+              reviewSessionItemId,
+            }),
+          at(time),
+        );
+      /** 前日に一度正解して FSRS の状態を作り、今日の期限にする。 */
+      const learnedAndDue = async (quizId: number, due: string) => {
+        const learned = await atMorning(
+          () =>
+            postPractice({
+              qid: `q${quizId}`,
+              judgement: 1,
+              pressedWord: 0,
+              clientAttemptId: randomUUID(),
+            }),
+          jst("2026-11-27T08:00:00"),
+        );
+        expect(learned.status).toBe(200);
+        await setDue(1, quizId, at(due));
+      };
+      const itemIdOf = (
+        session: { items: { qid: string; itemId: string }[] },
+        qid: string,
+      ) => {
+        const item = session.items.find((candidate) => candidate.qid === qid);
+        if (!item) throw new Error(`no item for ${qid}`);
+        return item.itemId;
+      };
+      const counts = async () => ({
+        histories: (await db.selectFrom("histories").select("id").execute())
+          .length,
+        states: (
+          await db.selectFrom("user_quiz_states").select("quiz_id").execute()
+        ).length,
+        growthEvents: (
+          await db.selectFrom("growth_events").select("id").execute()
+        ).length,
+      });
+
+      it("moves the session with answers in any mode, and closes it with the last correct answer", async () => {
+        await learnedAndDue(1, "07:00:00");
+        await learnedAndDue(2, "07:10:00");
+        const { session: started } = await (await start()).json();
+        const q1 = itemIdOf(started, "q1");
+
+        // 8:02 に q1 を不正解。解き直しは FSRS が決めた q1 の期限（1 分後）になる。
+        expect((await answer("q1", 0, "08:02:00", q1)).status).toBe(200);
+        const waiting = (await (await current(at("08:02:30"))).json()).session;
+        expect(waiting.items).toMatchObject([
+          {
+            qid: "q1",
+            status: "RETRY_WAITING",
+            retryDueAt: at("08:03:00").toISOString(),
+          },
+          { qid: "q2", status: "UNANSWERED" },
+        ]);
+        expect(
+          await db
+            .selectFrom("histories")
+            .select([
+              "practice_mode",
+              sql<string>`CAST(review_session_item_id AS CHAR)`.as("item_id"),
+            ])
+            .where("practiced", "=", at("08:02:00"))
+            .execute(),
+        ).toEqual([{ practice_mode: "SMART_REVIEW", item_id: q1 }]);
+
+        // 8:05 に自由演習で q2 に正解すると、q2 の項目も完了する。
+        expect((await answer("q2", 1, "08:05:00")).status).toBe(200);
+        const ready = (await (await current(at("08:05:00"))).json()).session;
+        expect(ready.items).toMatchObject([
+          { qid: "q1", status: "RETRY_READY" },
+          { qid: "q2", status: "COMPLETED" },
+        ]);
+
+        // 8:06 に q1 に正解すると、すべて完了して閉じる。
+        expect((await answer("q1", 1, "08:06:00", q1)).status).toBe(200);
+        expect(await (await current(at("08:06:00"))).json()).toMatchObject({
+          session: null,
+          today: { status: "COMPLETED", targetCount: 2, resolvedCount: 2 },
+        });
+        expect((await sessionRows())[0]).toMatchObject({
+          id: started.id,
+          completed_at: at("08:06:00"),
+          active_user_id: null,
+        });
+      });
+
+      it("rejects another user's, missing or mismatched items without saving anything", async () => {
+        await learnedAndDue(1, "07:00:00");
+        const { session: started } = await (await start()).json();
+        const { insertId: othersSessionId } = await db
+          .insertInto("review_sessions")
+          .values({
+            user_id: 2,
+            study_date: "2026-11-28",
+            due_before: jst("2026-11-29T00:00:00"),
+            created_at: MORNING,
+            active_user_id: 2,
+          })
+          .executeTakeFirstOrThrow();
+        const { insertId: othersItemId } = await db
+          .insertInto("review_session_items")
+          .values({
+            session_id: Number(othersSessionId),
+            quiz_id: 1,
+            position: 0,
+            due_at: MORNING,
+          })
+          .executeTakeFirstOrThrow();
+        const before = await counts();
+
+        for (const itemId of [String(othersItemId), "999999999"]) {
+          const response = await answer("q1", 1, "08:01:00", itemId);
+          expect(response.status).toBe(404);
+          expect(await response.json()).toMatchObject({
+            code: "REVIEW_SESSION_ITEM_NOT_FOUND",
+          });
+        }
+        // q2 は未学習なので、ロックのために作る学習状態の行も取り消されることを確かめられる。
+        const mismatched = await answer(
+          "q2",
+          1,
+          "08:01:00",
+          itemIdOf(started, "q1"),
+        );
+        expect(mismatched.status).toBe(409);
+        expect(await mismatched.json()).toMatchObject({
+          code: "REVIEW_SESSION_ITEM_QUIZ_MISMATCH",
+        });
+
+        expect(await counts()).toEqual(before);
+        const { session } = await (await current(at("08:01:00"))).json();
+        expect(session.items).toMatchObject([
+          { qid: "q1", status: "UNANSWERED" },
+        ]);
+      });
+
+      it("closes the session when the last two items are answered at the same time", async () => {
+        await learnedAndDue(1, "07:00:00");
+        await learnedAndDue(2, "07:10:00");
+        const { session: started } = await (await start()).json();
+
+        const responses = await atMorning(
+          () =>
+            Promise.all(
+              ["q1", "q2"].map((qid) =>
+                postPractice({
+                  qid,
+                  judgement: 1,
+                  pressedWord: 0,
+                  clientAttemptId: randomUUID(),
+                  reviewSessionItemId: itemIdOf(started, qid),
+                }),
+              ),
+            ),
+          at("08:01:00"),
+        );
+
+        expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+        expect((await sessionRows())[0]).toMatchObject({
+          id: started.id,
+          completed_at: at("08:01:00"),
+          active_user_id: null,
+        });
+      });
     });
 
     describe("answers saved through ReviewSessionInfra", () => {
