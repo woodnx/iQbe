@@ -57,6 +57,7 @@ export type histories = {
     review_state: QuizLearningState | null;
     next_review_at: Timestamp | null;
     review_settings_version: number | null;
+    review_session_item_id: number | null;
 };
 export type invite_codes = {
     id: Generated<number>;
@@ -137,6 +138,24 @@ export type refresh_tokens = {
 export type registration_lock = {
     id: number;
 };
+export type review_session_items = {
+    id: Generated<number>;
+    session_id: number;
+    quiz_id: number | null;
+    position: number;
+    due_at: Timestamp;
+    last_answered_at: Timestamp | null;
+    completed_at: Timestamp | null;
+};
+export type review_sessions = {
+    id: Generated<number>;
+    user_id: number;
+    study_date: Timestamp;
+    due_before: Timestamp;
+    created_at: Timestamp;
+    completed_at: Timestamp | null;
+    active_user_id: number | null;
+};
 export type SequelizeMeta = {
     name: string;
 };
@@ -210,6 +229,8 @@ export type DB = {
     quizzes_categories: quizzes_categories;
     refresh_tokens: refresh_tokens;
     registration_lock: registration_lock;
+    review_session_items: review_session_items;
+    review_sessions: review_sessions;
     SequelizeMeta: SequelizeMeta;
     sub_categories: sub_categories;
     tagging: tagging;

@@ -356,7 +356,7 @@ integration("MySQL API integration", () => {
     qid: string;
     judgement: number;
     pressedWord: number;
-    clientAttemptId: string;
+    reviewSessionItemId?: string;
   }) =>
     app.request("/api/practice", {
       method: "POST",
@@ -1007,6 +1007,462 @@ integration("MySQL API integration", () => {
       const firstBody = await first.json();
       expect(firstBody.qid).toBe("Ab");
       expect(await retried.json()).toEqual(firstBody);
+    });
+  });
+
+  describe("smart review sessions", () => {
+    const jst = (dateTime: string) => new Date(`${dateTime}+09:00`);
+    // 日本時間 2026-11-28 08:00
+    const MORNING = jst("2026-11-28T08:00:00");
+    const addState = (
+      userId: number,
+      quizId: number,
+      nextReviewAt: Date | null,
+    ) =>
+      db
+        .insertInto("user_quiz_states")
+        .values({
+          user_id: userId,
+          quiz_id: quizId,
+          state: "REVIEWING",
+          review_count: nextReviewAt === null ? 0 : 1,
+          interval_days: 1,
+          last_reviewed_at:
+            nextReviewAt === null ? null : jst("2026-11-20T08:00:00"),
+          next_review_at: nextReviewAt,
+          updated_at: t(1),
+        })
+        .execute();
+    const setDue = (userId: number, quizId: number, nextReviewAt: Date) =>
+      db
+        .updateTable("user_quiz_states")
+        .set({ next_review_at: nextReviewAt })
+        .where("user_id", "=", userId)
+        .where("quiz_id", "=", quizId)
+        .execute();
+    const addQuiz = (id: number, creatorId = 1) =>
+      db
+        .insertInto("quizzes")
+        .values({
+          id,
+          qid: `q${id}`,
+          creator_id: creatorId,
+          que: "q",
+          ans: "a",
+        })
+        .execute();
+    // app.request は Response を同期で返すこともあるため、同期・非同期の両方を受ける。
+    const atMorning = async <T>(run: () => T | Promise<T>, at = MORNING) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(at);
+      try {
+        return await run();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const start = (at = MORNING) =>
+      atMorning(
+        () => app.request("/api/smart-reviews", { method: "POST" }),
+        at,
+      );
+    const current = (at = MORNING) =>
+      atMorning(() => app.request("/api/smart-reviews/current"), at);
+    const sessionRows = async () =>
+      (
+        await db
+          .selectFrom("review_sessions")
+          .select([
+            sql<string>`CAST(id AS CHAR)`.as("id_text"),
+            "user_id",
+            "completed_at",
+            "active_user_id",
+          ])
+          // 文字列の id_text ではなく数値の id で並べる（"10" < "9" にしない）。
+          .orderBy("review_sessions.id")
+          .execute()
+      ).map(({ id_text, ...row }) => ({ id: id_text, ...row }));
+    const itemRows = () =>
+      db
+        .selectFrom("review_session_items")
+        .select(["quiz_id", "position", "due_at"])
+        .orderBy("session_id")
+        .orderBy("position")
+        .execute();
+
+    it("selects the owner's due quizzes before the next Japan-time midnight, oldest first, without a limit", async () => {
+      await addQuiz(5);
+      await addQuiz(6);
+      await addState(1, 1, jst("2026-11-28T22:00:00"));
+      await addState(1, 2, jst("2026-11-25T10:00:00"));
+      await addState(1, 3, jst("2026-11-29T00:00:00"));
+      // 他のユーザーが作成した問題は、本人の学習状態があっても対象にしない。
+      await addState(1, 4, jst("2026-11-27T10:00:00"));
+      await addState(1, 5, null);
+      // 同じ期限は問題の登録順。
+      await addState(1, 6, jst("2026-11-28T22:00:00"));
+      await addState(2, 3, jst("2026-11-27T10:00:00"));
+
+      const response = await start();
+
+      expect(response.status).toBe(200);
+      const { session } = await response.json();
+      expect(session).toMatchObject({
+        studyDate: "2026-11-28",
+        status: "READY",
+        completedCount: 0,
+        validCount: 3,
+        serverTime: MORNING.toISOString(),
+      });
+      expect(session.items.map((item: { qid: string }) => item.qid)).toEqual([
+        "q2",
+        "q1",
+        "q6",
+      ]);
+      expect(session.nextItemId).toBe(session.items[0].itemId);
+      expect(await itemRows()).toEqual([
+        { quiz_id: 2, position: 0, due_at: jst("2026-11-25T10:00:00") },
+        { quiz_id: 1, position: 1, due_at: jst("2026-11-28T22:00:00") },
+        { quiz_id: 6, position: 2, due_at: jst("2026-11-28T22:00:00") },
+      ]);
+      expect(await sessionRows()).toEqual([
+        { id: session.id, user_id: 1, completed_at: null, active_user_id: 1 },
+      ]);
+    });
+
+    it("creates nothing when no quiz is due today", async () => {
+      await addState(1, 1, jst("2026-11-29T09:00:00"));
+
+      const response = await start();
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        session: null,
+        today: {
+          studyDate: "2026-11-28",
+          status: "NONE",
+          targetCount: 0,
+          resolvedCount: 0,
+          remainingCount: 0,
+          addedCount: 0,
+        },
+      });
+      expect(await sessionRows()).toEqual([]);
+    });
+
+    it("converges five concurrent starts to one active session", async () => {
+      for (const quizId of [1, 2, 3])
+        await addState(1, quizId, jst("2026-11-28T07:00:00"));
+
+      const responses = await atMorning(() =>
+        Promise.all(
+          Array.from({ length: 5 }, () =>
+            app.request("/api/smart-reviews", { method: "POST" }),
+          ),
+        ),
+      );
+
+      expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+      const ids = await Promise.all(
+        responses.map(async (r) => (await r.json()).session.id),
+      );
+      expect(new Set(ids).size).toBe(1);
+      expect(await sessionRows()).toHaveLength(1);
+      expect(await itemRows()).toHaveLength(3);
+    });
+
+    it("keeps the started targets when another quiz becomes due later", async () => {
+      await addState(1, 1, jst("2026-11-28T07:00:00"));
+      const first = await (await start()).json();
+      await addState(1, 2, jst("2026-11-28T07:30:00"));
+
+      const again = await (await start()).json();
+
+      expect(again.session.id).toBe(first.session.id);
+      expect(
+        again.session.items.map((item: { qid: string }) => item.qid),
+      ).toEqual(["q1"]);
+    });
+
+    it("reads the current session and today's progress without writing", async () => {
+      expect(await (await current()).json()).toMatchObject({
+        session: null,
+        today: { status: "NONE" },
+      });
+      expect(await sessionRows()).toEqual([]);
+
+      await addState(1, 1, jst("2026-11-28T07:00:00"));
+      const started = await (await start()).json();
+      expect(started.today).toEqual({
+        studyDate: "2026-11-28",
+        status: "IN_PROGRESS",
+        targetCount: 1,
+        resolvedCount: 0,
+        remainingCount: 1,
+        addedCount: 0,
+      });
+      const rows = await sessionRows();
+
+      expect(await (await current()).json()).toEqual(started);
+      expect(await sessionRows()).toEqual(rows);
+      // ID 指定の取得は廃止した。
+      expect(
+        (await app.request(`/api/smart-reviews/${started.session.id}`)).status,
+      ).toBe(404);
+    });
+
+    it("closes a session started on a previous day and reselects today's targets with the leftovers", async () => {
+      await addState(1, 1, jst("2026-11-28T07:00:00"));
+      const { session: started } = await (await start()).json();
+      await addState(1, 2, jst("2026-11-29T06:00:00"));
+      const NEXT_MORNING = jst("2026-11-29T07:00:00");
+
+      // 取得は前日の回を進行中として返さず、書き込みもしない。
+      const read = await (await current(NEXT_MORNING)).json();
+      expect(read.session).toBeNull();
+      expect(read.today).toMatchObject({
+        studyDate: "2026-11-29",
+        targetCount: 2,
+        resolvedCount: 0,
+      });
+      expect((await sessionRows())[0]).toMatchObject({
+        id: started.id,
+        completed_at: null,
+        active_user_id: 1,
+      });
+
+      const { session: today } = await (await start(NEXT_MORNING)).json();
+      expect(today.id).not.toBe(started.id);
+      expect(today.studyDate).toBe("2026-11-29");
+      expect(today.items.map((item: { qid: string }) => item.qid)).toEqual([
+        "q1",
+        "q2",
+      ]);
+      expect((await sessionRows())[0]).toMatchObject({
+        id: started.id,
+        completed_at: NEXT_MORNING,
+        active_user_id: null,
+      });
+    });
+
+    it("counts today's progress across finished and new sessions", async () => {
+      await addState(1, 1, jst("2026-11-28T07:00:00"));
+      await start();
+      // 正解して回が閉じ、次の期限が先へ延びた状態（PR3 の解答処理の代わり）。
+      await db
+        .updateTable("review_sessions")
+        .set({ completed_at: MORNING, active_user_id: null })
+        .execute();
+      await setDue(1, 1, jst("2026-11-30T08:00:00"));
+
+      const finished = await (await start()).json();
+      expect(finished.session).toBeNull();
+      expect(finished.today).toMatchObject({
+        status: "COMPLETED",
+        targetCount: 1,
+        resolvedCount: 1,
+      });
+
+      // 自由演習で別の問題に不正解し、今日の対象が増えた。
+      await addState(1, 2, jst("2026-11-28T08:01:00"));
+      expect((await (await current()).json()).today).toEqual({
+        studyDate: "2026-11-28",
+        status: "IN_PROGRESS",
+        targetCount: 2,
+        resolvedCount: 1,
+        remainingCount: 1,
+        addedCount: 1,
+      });
+
+      const resumed = await (await start()).json();
+      expect(
+        resumed.session.items.map((item: { qid: string }) => item.qid),
+      ).toEqual(["q2"]);
+      expect(resumed.today).toMatchObject({
+        targetCount: 2,
+        resolvedCount: 1,
+        remainingCount: 1,
+      });
+    });
+
+    it("excludes a deleted quiz with its reason, and reselects after every target is gone", async () => {
+      await addQuiz(5);
+      await addState(1, 5, jst("2026-11-28T07:00:00"));
+      const { session: started } = await (await start()).json();
+      await db.deleteFrom("quizzes").where("id", "=", 5).execute();
+
+      const { session, today } = await (await current()).json();
+      // 削除された問題は今日の対象にも数えない（学習状態も連鎖削除される）。
+      expect(today).toMatchObject({ status: "NONE", targetCount: 0 });
+      expect(session).toMatchObject({
+        id: started.id,
+        status: "EMPTY",
+        validCount: 0,
+      });
+      expect(session.items).toMatchObject([
+        { qid: null, status: "EXCLUDED", exclusion: "DELETED" },
+      ]);
+
+      await addState(1, 1, jst("2026-11-28T07:30:00"));
+      const { session: restarted } = await (await start()).json();
+      expect(restarted.id).not.toBe(started.id);
+      expect((await sessionRows())[0]).toMatchObject({
+        id: started.id,
+        completed_at: MORNING,
+        active_user_id: null,
+      });
+    });
+
+    it("drops the unused retry time column with its migration", async () => {
+      // db push で作った最新のスキーマに、削除前の列を戻してから移行を適用する。
+      await sql`ALTER TABLE review_session_items ADD COLUMN retry_due_at DATETIME(0) NULL`.execute(
+        db,
+      );
+      await applyMigration(
+        "20261210000000_drop_review_session_item_retry_due_at",
+      );
+      const columns = await sql<{ name: string }>`
+        SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'review_session_items'
+      `.execute(db);
+      expect(columns.rows.map(({ name }) => name)).not.toContain(
+        "retry_due_at",
+      );
+    });
+
+    describe("answers saved through ReviewSessionInfra", () => {
+      const TODAY = "2026-11-28";
+      const repository = async () => {
+        const { default: ReviewSessionInfra } =
+          await import("./interfaces/infra/ReviewSessionInfra.js");
+        return new ReviewSessionInfra(manager);
+      };
+      const inTransaction = <T>(run: () => Promise<T>) =>
+        transactions.begin(run, { isolationLevel: "read committed" });
+      const itemIdsOf = (session: { items: { itemId: string }[] }) =>
+        session.items.map(({ itemId }) => BigInt(itemId));
+
+      it("reads the retry time from the quiz's next review, and closes the session with the last answer", async () => {
+        await addState(1, 1, jst("2026-11-28T07:00:00"));
+        await addState(1, 2, jst("2026-11-28T07:30:00"));
+        const { session: started } = await (await start()).json();
+        const [first, second] = itemIdsOf(started);
+        const sessions = await repository();
+        const answer = (
+          itemId: bigint,
+          qid: string,
+          judgement: number,
+          answeredAt: Date,
+        ) =>
+          inTransaction(async () => {
+            const session = await sessions.findByItemIdForUpdate(
+              "owner",
+              itemId,
+            );
+            if (!session) throw new Error("Review session was not found");
+            const result = session.answer(
+              itemId,
+              qid,
+              judgement,
+              answeredAt,
+              TODAY,
+            );
+            if (result.kind !== "APPLIED") throw new Error(result.kind);
+            await sessions.saveAnswer(session.id, result.item, result.closedAt);
+          });
+
+        // 8:02 に q1 を不正解。FSRS が q1 の期限を 1 分後にした状態を作る。
+        await answer(first!, "q1", 0, jst("2026-11-28T08:02:00"));
+        await setDue(1, 1, jst("2026-11-28T08:03:00"));
+        const waiting = (
+          await (await current(jst("2026-11-28T08:02:30"))).json()
+        ).session;
+        expect(waiting.items[0]).toMatchObject({
+          qid: "q1",
+          status: "RETRY_WAITING",
+          retryDueAt: jst("2026-11-28T08:03:00").toISOString(),
+        });
+        expect(waiting.nextItemId).toBe(String(second));
+
+        await answer(second!, "q2", 1, jst("2026-11-28T08:04:00"));
+        await answer(first!, "q1", 1, jst("2026-11-28T08:05:00"));
+
+        expect((await sessionRows())[0]).toMatchObject({
+          id: started.id,
+          completed_at: jst("2026-11-28T08:05:00"),
+          active_user_id: null,
+        });
+        expect(
+          await db
+            .selectFrom("review_session_items")
+            .select(["last_answered_at", "completed_at"])
+            .orderBy("position")
+            .execute(),
+        ).toEqual([
+          {
+            last_answered_at: jst("2026-11-28T08:05:00"),
+            completed_at: jst("2026-11-28T08:05:00"),
+          },
+          {
+            last_answered_at: jst("2026-11-28T08:04:00"),
+            completed_at: jst("2026-11-28T08:04:00"),
+          },
+        ]);
+      });
+
+      it("finds only the owner's item, and locks only inside a transaction", async () => {
+        await addState(1, 1, jst("2026-11-28T07:00:00"));
+        const { session: started } = await (await start()).json();
+        const [itemId] = itemIdsOf(started);
+        const sessions = await repository();
+
+        await expect(
+          sessions.findByItemIdForUpdate("owner", itemId!),
+        ).rejects.toThrow("requires a transaction");
+        expect(
+          await inTransaction(() =>
+            sessions.findByItemIdForUpdate("other", itemId!),
+          ),
+        ).toBeNull();
+        expect(
+          (
+            await inTransaction(() =>
+              sessions.findByItemIdForUpdate("owner", itemId!),
+            )
+          )?.id,
+        ).toBe(BigInt(started.id));
+      });
+
+      it("makes a second answer wait until the first one releases the session", async () => {
+        await addState(1, 1, jst("2026-11-28T07:00:00"));
+        const { session: started } = await (await start()).json();
+        const [itemId] = itemIdsOf(started);
+        const sessions = await repository();
+        const events: string[] = [];
+        let markLocked!: () => void;
+        const locked = new Promise<void>((resolve) => (markLocked = resolve));
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+
+        const first = inTransaction(async () => {
+          await sessions.findByItemIdForUpdate("owner", itemId!);
+          markLocked();
+          await released;
+          events.push("first commits");
+        });
+        await locked;
+        const second = inTransaction(async () => {
+          await sessions.findActiveByUidForUpdate("owner");
+          events.push("second locks");
+        });
+        // 先の解答がロックを持つ間は、後の解答はロックを取れない。
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(events).toEqual([]);
+
+        release();
+        await Promise.all([first, second]);
+        expect(events).toEqual(["first commits", "second locks"]);
+      });
     });
   });
 

@@ -31,4 +31,8 @@ export const format = (day: Date) => {
 export const toStudyDate = (instant: Date): string =>
   dayjs(instant).tz("Asia/Tokyo").format("YYYY-MM-DD");
 
+/** instant を含む学習日（日本時間）の翌日 0 時。当日中に期限を迎えるかの境界に使う。 */
+export const nextStudyDayStart = (instant: Date): Date =>
+  dayjs(instant).tz("Asia/Tokyo").startOf("day").add(1, "day").toDate();
+
 export default dayjs;
