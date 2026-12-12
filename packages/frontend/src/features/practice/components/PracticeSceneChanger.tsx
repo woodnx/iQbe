@@ -5,31 +5,24 @@ import { PracticeQuizController } from "@/features/practice/components/PracticeQ
 import { PracticeQuizIntro } from "@/features/practice/components/PracticeQuizIntro";
 import PracticeResultModal from "@/features/practice/components/PracticeResultModal";
 import { PracticeSaveStatus } from "@/features/practice/components/PracticeSaveStatus";
-import {
-  REJECTION_MESSAGES,
-  type RejectedStatus,
-  toRejectedStatus,
-} from "@/features/practice/practiceSaveRejection";
+import { useAttemptSaver } from "@/features/practice/useAttemptSaver";
 import { useTimer } from "@/hooks";
 import { db } from "@/plugins/db";
 import type { Quiz as ApiQuiz } from "@/utils/api-types";
-import { readResponse, rpc } from "@/utils/client";
-import {
-  QUIZZES_QUERY_KEY,
-  QuerySnapshot,
-  restoreQuerySnapshot,
-  takeQuerySnapshot,
-} from "@/utils/queryCache";
 import { Group, Loader, Overlay, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { notifications } from "@mantine/notifications";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearch } from "@tanstack/react-router";
-import type { InferRequestType } from "hono/client";
 import { useEffect, useRef, useState } from "react";
 
 type Quiz = ApiQuiz;
 export type Scene = "preparation" | "ready" | "quizzing" | "result";
+
+/** 解答の保存後にどう進むか。 */
+interface AttemptContext {
+  action: "next" | "quit";
+  nextNumber: number;
+}
 
 interface Props {
   quizzes?: Quiz[];
@@ -69,74 +62,35 @@ export default function PracticeSceneChanger({
   const [_, result] = useDisclosure(false);
   const router = useRouter();
 
-  const pendingAttempt = useRef<{
-    input: InferRequestType<typeof rpc.api.practice.$post>;
-    action: "next" | "quit";
-    nextNumber: number;
-    recorded: boolean;
-  } | null>(null);
-  const saving = useRef(false);
-  const [saveState, setSaveState] = useState<
-    "idle" | "saving" | "failed" | "rejected"
-  >("idle");
-  const rejectedStatus = useRef<RejectedStatus | null>(null);
-  const [shownRejectedStatus, setShownRejectedStatus] =
-    useState<RejectedStatus | null>(null);
   // 「やめる」経路で送る押し位置。別の問題の位置を送らないよう、表示中の問題と組にする。
   const pressedWord = useRef<{ qid: string; position: number } | null>(null);
   // 同じ問題へ戻った場合も、子コンポーネントの押し位置と入力状態を作り直すための世代。
   const [attemptGeneration, setAttemptGeneration] = useState(0);
   const queryClient = useQueryClient();
-  const { mutateAsync } = useMutation({
-    mutationKey: ["post", "/practice"],
-    mutationFn: (input: InferRequestType<typeof rpc.api.practice.$post>) =>
-      rpc.api.practice.$post(input).then(readResponse),
-    onMutate: async ({ json: body }) => {
-      await queryClient.cancelQueries({ queryKey: QUIZZES_QUERY_KEY });
-      const previousQuizzes = takeQuerySnapshot<Quiz[]>(
-        queryClient,
-        QUIZZES_QUERY_KEY,
-      );
-
-      queryClient.setQueriesData<Quiz[] | undefined>(
-        { queryKey: QUIZZES_QUERY_KEY },
-        (data) =>
-          data?.map((quiz) => {
-            if (quiz.qid === body.qid)
-              return {
-                ...quiz,
-                total: quiz.total + 1,
-                right: body.judgement === 1 ? quiz.right + 1 : quiz.right,
-                judgement: body.judgement,
-              };
-            else return quiz;
-          }),
-      );
-
-      return { previousQuizzes };
-    },
-    onError: (_, __, context) => {
-      const rollback = context as
-        | {
-            previousQuizzes: QuerySnapshot<Quiz[]>;
-          }
-        | undefined;
-      if (!rollback) return;
-      restoreQuerySnapshot(queryClient, rollback.previousQuizzes);
-    },
-    onSettled: () => {
-      // Keep the current practice list stable; refresh it on the next visit.
-      queryClient.invalidateQueries({
-        queryKey: QUIZZES_QUERY_KEY,
-        refetchType: "none",
-      });
-    },
-  });
   const [rightList, setRightList] = useState<string[]>([]);
   const quiz = quizzes ? quizzes[shuffledList[nowNumber]] : null;
   const maxQuizSize = quizzes?.length || 0;
 
   const delay = useTimer(500, 100, () => setScene("quizzing"));
+
+  // 保存後の進行。拒否された解答を破棄して進むときも同じ。
+  const proceed = async ({ action, nextNumber }: AttemptContext) => {
+    if (action === "quit") {
+      await router.navigate({ to: "/" });
+    } else {
+      await advanceTo(nextNumber);
+    }
+  };
+  const saver = useAttemptSaver<AttemptContext>({
+    onRecorded: (answer) => {
+      if (answer.judgement === 1) {
+        setRightList((previous) => [...previous, answer.qid]);
+      }
+    },
+    onSaved: proceed,
+    onDiscarded: proceed,
+  });
+  const { saveState } = saver;
 
   useEffect(() => {
     if (!startImmediately) openFilter();
@@ -161,7 +115,7 @@ export default function PracticeSceneChanger({
     tagMatchAll?: boolean,
     maxView?: number,
   ) => {
-    if (pendingAttempt.current) return;
+    if (saver.hasPendingAttempt()) return;
     const seed = search.seed ?? Math.floor(Math.random() * 100000);
     router.navigate({
       to: "/practice",
@@ -206,106 +160,16 @@ export default function PracticeSceneChanger({
     }
   };
 
-  const clearPendingAttempt = () => {
-    pendingAttempt.current = null;
-    rejectedStatus.current = null;
-    setShownRejectedStatus(null);
-    setSaveState("idle");
-  };
-
-  const savePendingAttempt = async () => {
-    const attempt = pendingAttempt.current;
-    // Guard synchronously, including clicks before React renders disabled controls.
-    if (!attempt || saving.current || rejectedStatus.current !== null) return;
-    saving.current = true;
-    setSaveState("saving");
-
-    try {
-      if (!attempt.recorded) {
-        await mutateAsync(attempt.input);
-        attempt.recorded = true;
-        if (attempt.input.json.judgement === 1) {
-          setRightList((previous) => [...previous, attempt.input.json.qid]);
-        }
-      }
-
-      if (attempt.action === "quit") {
-        await router.navigate({ to: "/" });
-      } else {
-        await advanceTo(attempt.nextNumber);
-      }
-      clearPendingAttempt();
-    } catch (error) {
-      const rejection = attempt.recorded ? null : toRejectedStatus(error);
-      if (rejection !== null) {
-        rejectedStatus.current = rejection;
-        setShownRejectedStatus(rejection);
-        setSaveState("rejected");
-        notifications.show({ ...REJECTION_MESSAGES[rejection], color: "red" });
-        return;
-      }
-      setSaveState("failed");
-      notifications.show({
-        title: "保存に失敗しました",
-        message: attempt.recorded
-          ? "解答は保存済みです。「もう一度保存する」で演習の進行を再開できます。"
-          : "解答の保存を確認できませんでした。「もう一度保存する」で同じ解答を再送できます。",
-        color: "red",
-      });
-    } finally {
-      saving.current = false;
-    }
-  };
-
-  // 拒否された解答を新しい clientAttemptId で自動送信しないのは、409 の原因や削除済みの
-  // 問題を解決せず、利用者の意図しない別の解答を作り得るため。進めるかは利用者が選ぶ。
-  // 401 ではこの解答を保存せずにログイン画面へ移る（演習の進行は進めないので、
-  // 中断データから再開すると同じ問題から解き直せる）。
-  const discardRejectedAttempt = async () => {
-    const attempt = pendingAttempt.current;
-    const rejection = rejectedStatus.current;
-    if (!attempt || rejection === null || saving.current) return;
-    saving.current = true;
-    try {
-      if (rejection === 401) {
-        await router.navigate({ to: "/login" });
-      } else if (attempt.action === "quit") {
-        await router.navigate({ to: "/" });
-      } else {
-        await advanceTo(attempt.nextNumber);
-      }
-      clearPendingAttempt();
-    } catch {
-      notifications.show({
-        title: "演習の進行に失敗しました",
-        message: "もう一度お試しください。",
-        color: "red",
-      });
-    } finally {
-      saving.current = false;
-    }
-  };
-
   const record = async (
     judgement: number,
     pressedWord: number,
     action: "next" | "quit",
   ) => {
-    if (!quiz || pendingAttempt.current) return;
-    pendingAttempt.current = {
-      input: {
-        json: {
-          qid: quiz.qid,
-          judgement,
-          pressedWord,
-          clientAttemptId: crypto.randomUUID(),
-        },
-      },
-      action,
-      nextNumber: nowNumber + 1,
-      recorded: false,
-    };
-    await savePendingAttempt();
+    if (!quiz) return;
+    await saver.record(
+      { qid: quiz.qid, judgement, pressedWord },
+      { action, nextNumber: nowNumber + 1 },
+    );
   };
 
   return (
@@ -359,9 +223,9 @@ export default function PracticeSceneChanger({
       />
       <PracticeSaveStatus
         state={saveState}
-        rejectedStatus={shownRejectedStatus}
-        onRetry={savePendingAttempt}
-        onDiscard={discardRejectedAttempt}
+        rejectedStatus={saver.rejectedStatus}
+        onRetry={saver.retry}
+        onDiscard={saver.discard}
       />
       <Group justify="space-between">
         <FilteringModalButton
