@@ -6,6 +6,7 @@ import {
 import ActivityStatus from "@/features/activity/components/ActivityStatus";
 import ActivityUserRanking from "@/features/activity/components/ActivityUserRanking";
 import QuizSearchInput from "@/features/quiz/components/QuizSearchInput";
+import TodayReviewCard from "@/features/smartReview/components/TodayReviewCard";
 import ResetPasswordModal from "@/features/user/components/ResetPasswordModal";
 
 export default function Home() {
@@ -38,7 +39,9 @@ export default function Home() {
             </Tabs>
           </Card>
         </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6 }}></Grid.Col>
+        <Grid.Col span={{ base: 12, md: 6 }}>
+          <TodayReviewCard />
+        </Grid.Col>
       </Grid>
     </>
   );
