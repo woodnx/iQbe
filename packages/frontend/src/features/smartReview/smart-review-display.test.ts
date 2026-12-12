@@ -29,6 +29,7 @@ describe("TodayReviewSummary", () => {
   it("IN_PROGRESS では進み具合と残りを出し、続きから始められる", () => {
     const html = render(today({}));
     expect(html).toContain("12 / 30");
+    expect(html).toContain("40%");
     expect(html).toContain("残り 18 問");
     expect(html).toContain("続ける");
     expect(html).not.toContain("増えました");
