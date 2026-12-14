@@ -30,8 +30,9 @@ const today = (overrides: Partial<TodayReview>): TodayReview => ({
 });
 
 describe("TodayReviewSummary", () => {
-  it("IN_PROGRESS では進み具合を棒で出し、続きから始められる", () => {
+  it("IN_PROGRESS では進み具合を割合で出し、続きから始められる", () => {
     const html = render(today({}));
+    expect(html).toContain("40%");
     expect(html).toContain("12 / 30");
     expect(html).toContain("続ける");
     expect(html).not.toContain("演習で間違えた");
@@ -41,6 +42,23 @@ describe("TodayReviewSummary", () => {
     const html = render(today({}));
     expect(html).toContain("残り 18 問");
     expect(html).not.toContain("解き直し待ち");
+  });
+
+  it("1000 問の日も、割合と 3 桁区切りの数で出す", () => {
+    const html = render(
+      today({ targetCount: 1000, resolvedCount: 428, remainingCount: 572 }),
+    );
+    expect(html).toContain("42%");
+    expect(html).toContain("428 / 1,000");
+    expect(html).toContain("残り 572 問");
+  });
+
+  it("全部片付くまでは 100% と出さない", () => {
+    const html = render(
+      today({ targetCount: 1000, resolvedCount: 999, remainingCount: 1 }),
+    );
+    expect(html).toContain("99%");
+    expect(html).not.toContain("100%");
   });
 
   it("解き直しを待つ問題があれば、残りの内訳として添える", () => {

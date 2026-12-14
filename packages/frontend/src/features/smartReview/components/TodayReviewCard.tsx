@@ -7,11 +7,13 @@ import {
   Divider,
   Group,
   Loader,
-  Progress,
+  RingProgress,
   Stack,
   Text,
+  ThemeIcon,
   Title,
 } from "@mantine/core";
+import { IconCheck } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -39,7 +41,60 @@ const STATUS_BADGES: Record<
 const percentOf = (count: number, total: number) =>
   total === 0 ? 0 : (count / total) * 100;
 
-/** 棒の下の左側に出す、状態ごとのいちばん大事な一言。 */
+/** 1000 問のような大きな数も読みやすいように、3 桁ごとに区切る。 */
+const formatCount = (count: number) => count.toLocaleString("ja-JP");
+
+/**
+ * 進み具合の円。中心には問題数ではなく割合を出し、1000 問の日でも桁があふれないようにする。
+ * 青は片付いた問題、オレンジはあとから増えた問題（残りの一部）。
+ */
+function TodayReviewRing({ today }: { today: TodayReview }) {
+  const { status, resolvedCount, targetCount, addedCount } = today;
+
+  if (status === "COMPLETED") {
+    return (
+      <RingProgress
+        size={120}
+        thickness={12}
+        roundCaps
+        sections={[{ value: 100, color: "teal" }]}
+        label={
+          <Center>
+            <ThemeIcon color="teal" variant="light" radius="xl" size={48}>
+              <IconCheck size={28} />
+            </ThemeIcon>
+          </Center>
+        }
+      />
+    );
+  }
+
+  const resolvedPercent = percentOf(resolvedCount, targetCount);
+  return (
+    <RingProgress
+      size={120}
+      thickness={12}
+      roundCaps
+      sections={[
+        { value: resolvedPercent, color: "blue" },
+        { value: percentOf(addedCount, targetCount), color: "orange" },
+      ]}
+      label={
+        // 切り捨てにして、全部片付くまでは 100% と出さない。
+        <Text
+          ta="center"
+          fz={22}
+          fw={700}
+          c={status === "NONE" ? "dimmed" : undefined}
+        >
+          {status === "NONE" ? "—" : `${Math.floor(resolvedPercent)}%`}
+        </Text>
+      }
+    />
+  );
+}
+
+/** 円の右側の一番上に出す、状態ごとのいちばん大事な一言。 */
 function Headline({ today }: { today: TodayReview }) {
   if (today.status === "COMPLETED") {
     return <Text fw={600}>おつかれさまでした</Text>;
@@ -52,15 +107,15 @@ function Headline({ today }: { today: TodayReview }) {
     );
   }
   return (
-    <Text fz={26} fw={700} lh={1.2}>
-      {`残り ${today.remainingCount} 問`}
-    </Text>
+    <Title order={3} lh={1.2}>
+      {`残り ${formatCount(today.remainingCount)} 問`}
+    </Title>
   );
 }
 
 /**
  * today.status ごとの、今日の復習の進み具合と入口。
- * 進み具合は横の棒で示す。青（完了なら緑）は片付いた問題、オレンジはあとから増えた問題（残りの一部）。
+ * 左に割合の円、右に残りの問題数と内訳を並べる。
  */
 export function TodayReviewSummary({
   today,
@@ -72,36 +127,29 @@ export function TodayReviewSummary({
   return (
     // ボタンをカードの一番下に固定するため、残りの高さを使い、ボタンを mt="auto" で下に寄せる。
     <Stack gap="sm" flex={1}>
-      <Progress.Root size="lg" radius="xl">
-        <Progress.Section
-          value={percentOf(today.resolvedCount, today.targetCount)}
-          color={today.status === "COMPLETED" ? "teal" : "blue"}
-        />
-        <Progress.Section
-          value={percentOf(today.addedCount, today.targetCount)}
-          color="orange"
-        />
-      </Progress.Root>
-      <Group justify="space-between" align="baseline" gap="xs">
-        <Headline today={today} />
-        {today.status !== "NONE" && (
-          <Text fz="sm" c="dimmed">
-            {`${today.resolvedCount} / ${today.targetCount} 問`}
-          </Text>
-        )}
+      <Group wrap="nowrap" gap="lg">
+        <TodayReviewRing today={today} />
+        <Stack gap={4}>
+          <Headline today={today} />
+          {today.status !== "NONE" && (
+            <Text fz="sm" c="dimmed">
+              {`${formatCount(today.resolvedCount)} / ${formatCount(today.targetCount)} 問`}
+            </Text>
+          )}
+          {inProgress && today.addedCount > 0 && (
+            // 円のオレンジの部分と同じ色にして、どの問題が加わったかと、その理由を結び付ける。
+            <Text fz="sm" fw={600} c="orange">
+              {`演習で間違えた ${formatCount(today.addedCount)} 問`}
+            </Text>
+          )}
+          {inProgress && retryWaitingCount > 0 && (
+            // 解き直し待ちの問題も残りに含まれるので、「うち」で内訳として示す。
+            <Text fz="sm" c="dimmed">
+              {`うち解き直し待ち ${formatCount(retryWaitingCount)} 問`}
+            </Text>
+          )}
+        </Stack>
       </Group>
-      {inProgress && today.addedCount > 0 && (
-        // 棒のオレンジの部分と同じ色にして、どの問題が加わったかと、その理由を結び付ける。
-        <Text fz="sm" fw={600} c="orange">
-          {`演習で間違えた ${today.addedCount} 問`}
-        </Text>
-      )}
-      {inProgress && retryWaitingCount > 0 && (
-        // 解き直し待ちの問題も残りに含まれるので、「うち」で内訳として示す。
-        <Text fz="sm" c="dimmed">
-          {`うち解き直し待ち ${retryWaitingCount} 問`}
-        </Text>
-      )}
       {inProgress ? (
         <Button fullWidth size="md" radius="md" mt="auto" onClick={onStart}>
           {today.resolvedCount === 0 ? "始める" : "続ける"}
