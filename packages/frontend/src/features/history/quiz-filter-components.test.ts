@@ -1,11 +1,12 @@
 import { createElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { PracticeSettingModal } from "@/features/practice/components/PracticeSettingModal";
+import { PracticeStartModal } from "@/features/practice/components/PracticeStartModal";
 import HistorySelectJudgement from "./components/HistorySelectJudgement";
 
 const controls = vi.hoisted(() => ({
-  start: undefined as undefined | (() => void),
+  start: undefined as undefined | (() => Promise<void>),
+  save: vi.fn(),
   checks: [] as string[],
   selected: [] as { label: string; isSelect: boolean; onClick: () => void }[],
 }));
@@ -22,11 +23,31 @@ vi.mock("@mantine/core", () => {
   return {
     Checkbox,
     Stack: Container,
+    Collapse: Container,
     Divider: () => null,
-    Button: ({ onClick }: { onClick: () => void }) => {
+    // 最後に描画されるボタン（演習を開始）の onClick を取っておく。
+    Button: ({ onClick }: { onClick: () => Promise<void> }) => {
       controls.start = onClick;
       return null;
     },
+  };
+});
+vi.mock("@/features/settings/components/PreferenceNumberInput", () => ({
+  PreferenceNumberInput: () => null,
+}));
+vi.mock("@/hooks/usePreferences", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/hooks/usePreferences")>();
+  return {
+    ...actual,
+    usePreferences: () => ({
+      preferences: { ...actual.DEFAULT_PREFERENCES, practiceQuizCount: 20 },
+      isLoaded: true,
+    }),
+    useUpdatePreferences: () => ({
+      mutateAsync: controls.save,
+      isPending: false,
+    }),
   };
 });
 vi.mock("./components/HistorySelectButton", () => ({
@@ -39,24 +60,27 @@ beforeEach(() => {
   controls.start = undefined;
   controls.checks = [];
   controls.selected = [];
+  controls.save.mockClear();
 });
 it.each([true, false])(
   "emits named practice filters with unanswered enabled=%s",
-  (isContainNA) => {
+  async (isContainNA) => {
     const onTrain = vi.fn();
     const closeModal = vi.fn();
     renderToString(
-      createElement(PracticeSettingModal, {
+      createElement(PracticeStartModal, {
         id: "practice",
         context: { closeModal } as never,
         innerProps: { isContainNA, onTrain },
       }),
     );
-    controls.start!();
+    await controls.start!();
     const expected = isContainNA
       ? ["wrong", "right", "through", "unanswered"]
       : ["wrong", "right", "through"];
-    expect(onTrain).toHaveBeenCalledWith(expected);
+    // 設定を変えていなければ保存せず、保存済みの問題数で始める。
+    expect(onTrain).toHaveBeenCalledWith(expected, 20);
+    expect(controls.save).not.toHaveBeenCalled();
     expect(controls.checks.sort()).toEqual([...expected].sort());
     expect(closeModal).toHaveBeenCalledWith("practice");
   },

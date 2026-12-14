@@ -24,6 +24,7 @@ import FilteringContextModal from "@/features/filtering/components/FilteringCont
 import MylistCreateModal from "@/features/mylist/components/MylistCreateModal";
 import MylistEditModal from "@/features/mylist/components/MylistEditModal";
 import { PracticeSettingModal } from "@/features/practice/components/PracticeSettingModal";
+import { PracticeStartModal } from "@/features/practice/components/PracticeStartModal";
 import QuizDeleteModal from "@/features/quiz/components/QuizDeleteModal";
 import QuizDetailesModal from "@/features/quiz/components/QuizDetailesModal";
 import QuizEditModal from "@/features/quiz/components/QuizEditModal";
@@ -44,6 +45,7 @@ const modals = {
   mylistEdit: MylistEditModal,
   workbookEdit: WorkbookEditModal,
   workbookDelete: WorkbookDeleteModal,
+  practiceStart: PracticeStartModal,
   practiceSetting: PracticeSettingModal,
 };
 

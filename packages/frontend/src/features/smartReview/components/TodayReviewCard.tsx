@@ -1,5 +1,7 @@
+import { PreferencesEditor } from "@/features/settings/components/SettingPreferences";
 import type { TodayReview } from "@/utils/api-types";
 import {
+  ActionIcon,
   Badge,
   Button,
   Card,
@@ -7,13 +9,15 @@ import {
   Divider,
   Group,
   Loader,
+  Modal,
   RingProgress,
   Stack,
   Text,
   ThemeIcon,
   Title,
 } from "@mantine/core";
-import { IconCheck } from "@tabler/icons-react";
+import { useDisclosure } from "@mantine/hooks";
+import { IconCheck, IconSettings } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -170,8 +174,15 @@ export function TodayReviewSummary({
  * ホームの「今日の復習」。読み取り専用の取得 API だけを呼ぶ。
  * 開始 API は /smart-review を開いたときに呼ぶので、カードを表示しただけでは ReviewSession を作らない。
  */
+/** 今日の復習カードから変えられる設定。問題数は今日の復習では使わないので出さない。 */
+const TODAY_REVIEW_PREFERENCE_KEYS = [
+  "thinkingCountdownSeconds",
+  "learningStepMinutes",
+] as const;
+
 export default function TodayReviewCard() {
   const navigate = useNavigate();
+  const [settingOpened, setting] = useDisclosure(false);
   const { data, isError } = useQuery({
     queryKey: SMART_REVIEW_CURRENT_QUERY_KEY,
     queryFn: ({ signal }) => getCurrentSmartReview(signal),
@@ -183,12 +194,32 @@ export default function TodayReviewCard() {
     <Card radius="lg" h="100%">
       <Group justify="space-between">
         <Title size="h2">今日の復習</Title>
-        {badge && (
-          <Badge color={badge.color} variant="light">
-            {badge.label}
-          </Badge>
-        )}
+        <Group gap="xs">
+          {badge && (
+            <Badge color={badge.color} variant="light">
+              {badge.label}
+            </Badge>
+          )}
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label="今日の復習の設定"
+            onClick={setting.open}
+          >
+            <IconSettings size={20} />
+          </ActionIcon>
+        </Group>
       </Group>
+      <Modal
+        opened={settingOpened}
+        onClose={setting.close}
+        title="今日の復習の設定"
+      >
+        <PreferencesEditor
+          keys={TODAY_REVIEW_PREFERENCE_KEYS}
+          onSaved={setting.close}
+        />
+      </Modal>
       <Divider my="sm" />
       <Stack flex={1}>
         {data ? (

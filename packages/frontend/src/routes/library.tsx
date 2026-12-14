@@ -1,4 +1,3 @@
-import { usePreferences } from "@/hooks/usePreferences";
 import { LibraryItem } from "@/features/library/components/LibraryItem";
 import { readResponse, rpc } from "@/utils/client";
 import {
@@ -42,7 +41,6 @@ function RouteComponent() {
     m.name.toLowerCase().includes(search.toLowerCase().trim()),
   );
   const navigate = useNavigate();
-  const { preferences } = usePreferences();
 
   return (
     <>
@@ -94,17 +92,17 @@ function RouteComponent() {
                         color="green"
                         onClick={() =>
                           modals.openContextModal({
-                            modal: "practiceSetting",
-                            title: "演習の設定",
+                            modal: "practiceStart",
+                            title: "演習を始める",
                             innerProps: {
-                              onTrain: (judgements) => {
+                              onTrain: (judgements, maxView) => {
                                 const seed = Math.floor(Math.random() * 100000);
                                 navigate({
                                   to: "/practice",
                                   search: () => ({
                                     page: 1,
                                     seed,
-                                    maxView: preferences.practiceQuizCount,
+                                    maxView,
                                     wids: workbook.wid,
                                     judgements: judgements,
                                     isTransfer: true,
@@ -173,17 +171,17 @@ function RouteComponent() {
                         color="green"
                         onClick={() =>
                           modals.openContextModal({
-                            modal: "practiceSetting",
-                            title: "演習の設定",
+                            modal: "practiceStart",
+                            title: "演習を始める",
                             innerProps: {
-                              onTrain: (judgements) => {
+                              onTrain: (judgements, maxView) => {
                                 const seed = Math.floor(Math.random() * 100000);
                                 navigate({
                                   to: "/practice",
                                   search: () => ({
                                     page: 1,
                                     seed,
-                                    maxView: preferences.practiceQuizCount,
+                                    maxView,
                                     judgements: judgements,
                                     mid: mylist.mid,
                                     isTransfer: true,
