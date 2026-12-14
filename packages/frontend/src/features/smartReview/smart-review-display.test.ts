@@ -6,12 +6,16 @@ import { describe, expect, it, vi } from "vitest";
 import { formatRemaining } from "./formatRemaining";
 import { TodayReviewSummary } from "./components/TodayReviewCard";
 
-const render = (today: TodayReview) =>
+const render = (today: TodayReview, retryWaitingCount?: number) =>
   renderToString(
     createElement(
       MantineProvider,
       null,
-      createElement(TodayReviewSummary, { today, onStart: vi.fn() }),
+      createElement(TodayReviewSummary, {
+        today,
+        retryWaitingCount,
+        onStart: vi.fn(),
+      }),
     ),
   );
 
@@ -26,13 +30,23 @@ const today = (overrides: Partial<TodayReview>): TodayReview => ({
 });
 
 describe("TodayReviewSummary", () => {
-  it("IN_PROGRESS では進み具合と残りを出し、続きから始められる", () => {
+  it("IN_PROGRESS では進み具合を棒で出し、続きから始められる", () => {
     const html = render(today({}));
     expect(html).toContain("12 / 30");
-    expect(html).toContain("40%");
-    expect(html).toContain("残り 18 問");
     expect(html).toContain("続ける");
-    expect(html).not.toContain("増えました");
+    expect(html).not.toContain("演習で間違えた");
+  });
+
+  it("IN_PROGRESS では残りの問題数を添える", () => {
+    const html = render(today({}));
+    expect(html).toContain("残り 18 問");
+    expect(html).not.toContain("解き直し待ち");
+  });
+
+  it("解き直しを待つ問題があれば、残りの内訳として添える", () => {
+    const html = render(today({}), 2);
+    expect(html).toContain("残り 18 問");
+    expect(html).toContain("うち解き直し待ち 2 問");
   });
 
   it("まだ 1 問も片付いていなければ「始める」", () => {
@@ -41,7 +55,7 @@ describe("TodayReviewSummary", () => {
     expect(html).not.toContain("続ける");
   });
 
-  it("完了のあとに問題が増えたら、増えた数を添える", () => {
+  it("完了のあとに問題が増えたら、増えた理由と数を添える", () => {
     const html = render(
       today({
         targetCount: 32,
@@ -51,19 +65,19 @@ describe("TodayReviewSummary", () => {
       }),
     );
     expect(html).toContain("30 / 32");
-    expect(html).toContain("あとから 2 問増えました");
+    expect(html).toContain("演習で間違えた 2 問");
   });
 
-  it("COMPLETED では今日の復習完了と出し、始められない", () => {
+  it("COMPLETED では押せないボタンで今日の復習完了と伝える", () => {
     const html = render(
       today({ status: "COMPLETED", resolvedCount: 30, remainingCount: 0 }),
     );
     expect(html).toContain("30 / 30");
-    expect(html).toContain("今日の復習完了");
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*完了しました/s);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*今日の復習完了/s);
+    expect(html).toContain("おつかれさまでした");
   });
 
-  it("NONE では対象なしと出し、空の演習を始めない", () => {
+  it("NONE では押せないボタンで対象なしと伝え、空の演習を始めない", () => {
     const html = render(
       today({
         status: "NONE",
@@ -72,8 +86,11 @@ describe("TodayReviewSummary", () => {
         remainingCount: 0,
       }),
     );
-    expect(html).toContain("今日の復習対象はありません");
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*始める/s);
+    expect(html).toMatch(
+      /<button[^>]*disabled[^>]*>.*今日の復習対象はありません/s,
+    );
+    expect(html).not.toContain("始める");
+    expect(html).toContain("解いた問題が復習の時期になると、ここに出ます");
   });
 });
 

@@ -7,13 +7,11 @@ import {
   Divider,
   Group,
   Loader,
-  RingProgress,
+  Progress,
   Stack,
   Text,
-  ThemeIcon,
   Title,
 } from "@mantine/core";
-import { IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -23,6 +21,8 @@ import {
 
 interface SummaryProps {
   today: TodayReview;
+  /** 今日の ReviewSession で、解き直しの時刻を待っている問題の数。 */
+  retryWaitingCount?: number;
   onStart: () => void;
 }
 
@@ -39,100 +39,79 @@ const STATUS_BADGES: Record<
 const percentOf = (count: number, total: number) =>
   total === 0 ? 0 : (count / total) * 100;
 
-/**
- * 今日の復習の進み具合を円で示す。
- * 青は片付いた問題、オレンジはあとから増えた問題（残りの一部）。
- */
-function TodayReviewRing({ today }: { today: TodayReview }) {
-  const { status, resolvedCount, targetCount, addedCount } = today;
-
-  if (status === "COMPLETED") {
+/** 棒の下の左側に出す、状態ごとのいちばん大事な一言。 */
+function Headline({ today }: { today: TodayReview }) {
+  if (today.status === "COMPLETED") {
+    return <Text fw={600}>おつかれさまでした</Text>;
+  }
+  if (today.status === "NONE") {
     return (
-      <RingProgress
-        size={132}
-        thickness={12}
-        roundCaps
-        sections={[{ value: 100, color: "teal" }]}
-        label={
-          <Center>
-            <ThemeIcon color="teal" variant="light" radius="xl" size={56}>
-              <IconCheck size={32} />
-            </ThemeIcon>
-          </Center>
-        }
-      />
+      <Text fz="sm" c="dimmed">
+        解いた問題が復習の時期になると、ここに出ます
+      </Text>
     );
   }
-
-  const resolvedPercent = percentOf(resolvedCount, targetCount);
   return (
-    <RingProgress
-      size={132}
-      thickness={12}
-      roundCaps
-      sections={[
-        { value: resolvedPercent, color: "blue" },
-        { value: percentOf(addedCount, targetCount), color: "orange" },
-      ]}
-      label={
-        <Stack gap={0} align="center">
-          <Text fz={22} fw={700} lh={1.1}>
-            {`${Math.round(resolvedPercent)}%`}
-          </Text>
-          <Text fz="xs" c="dimmed">
-            {`${resolvedCount} / ${targetCount} 問`}
-          </Text>
-        </Stack>
-      }
-    />
+    <Text fz={26} fw={700} lh={1.2}>
+      {`残り ${today.remainingCount} 問`}
+    </Text>
   );
 }
 
-/** today.status ごとの、今日の復習の進み具合と入口。 */
-export function TodayReviewSummary({ today, onStart }: SummaryProps) {
-  const detail =
-    today.status === "NONE" ? (
-      <>
-        <Text fw={700}>今日の復習対象はありません</Text>
-      </>
-    ) : today.status === "COMPLETED" ? (
-      <>
-        <Text fw={700}>今日の復習完了</Text>
-        <Text fz="sm" c="dimmed">
-          {`${today.resolvedCount} / ${today.targetCount} 問をすべて片付けました。`}
-        </Text>
-      </>
-    ) : (
-      <>
-        <Text fz={26} fw={700} lh={1.2}>
-          {`残り ${today.remainingCount} 問`}
-        </Text>
-        <Text fz="sm" c="dimmed">
-          {`${today.resolvedCount} / ${today.targetCount} 問 片付きました`}
-        </Text>
-      </>
-    );
+/**
+ * today.status ごとの、今日の復習の進み具合と入口。
+ * 進み具合は横の棒で示す。青（完了なら緑）は片付いた問題、オレンジはあとから増えた問題（残りの一部）。
+ */
+export function TodayReviewSummary({
+  today,
+  retryWaitingCount = 0,
+  onStart,
+}: SummaryProps) {
+  const inProgress = today.status === "IN_PROGRESS";
 
   return (
-    <Stack gap="md">
-      <Group wrap="nowrap" gap="lg">
-        <TodayReviewRing today={today} />
-        <Stack gap={4} align="flex-start">
-          {detail}
-        </Stack>
+    // ボタンをカードの一番下に固定するため、残りの高さを使い、ボタンを mt="auto" で下に寄せる。
+    <Stack gap="sm" flex={1}>
+      <Progress.Root size="lg" radius="xl">
+        <Progress.Section
+          value={percentOf(today.resolvedCount, today.targetCount)}
+          color={today.status === "COMPLETED" ? "teal" : "blue"}
+        />
+        <Progress.Section
+          value={percentOf(today.addedCount, today.targetCount)}
+          color="orange"
+        />
+      </Progress.Root>
+      <Group justify="space-between" align="baseline" gap="xs">
+        <Headline today={today} />
+        {today.status !== "NONE" && (
+          <Text fz="sm" c="dimmed">
+            {`${today.resolvedCount} / ${today.targetCount} 問`}
+          </Text>
+        )}
       </Group>
-      {today.status === "IN_PROGRESS" ? (
-        <Button
-          size="md"
-          radius="md"
-          onClick={onStart}
-          rightSection={<IconChevronRight size={18} />}
-        >
+      {inProgress && today.addedCount > 0 && (
+        // 棒のオレンジの部分と同じ色にして、どの問題が加わったかと、その理由を結び付ける。
+        <Text fz="sm" fw={600} c="orange">
+          {`演習で間違えた ${today.addedCount} 問`}
+        </Text>
+      )}
+      {inProgress && retryWaitingCount > 0 && (
+        // 解き直し待ちの問題も残りに含まれるので、「うち」で内訳として示す。
+        <Text fz="sm" c="dimmed">
+          {`うち解き直し待ち ${retryWaitingCount} 問`}
+        </Text>
+      )}
+      {inProgress ? (
+        <Button fullWidth size="md" radius="md" mt="auto" onClick={onStart}>
           {today.resolvedCount === 0 ? "始める" : "続ける"}
         </Button>
       ) : (
-        <Button size="md" radius="md" disabled>
-          {today.status === "COMPLETED" ? "完了しました" : "始める"}
+        // 完了と対象なしは、押せないボタンの文言で伝える。
+        <Button fullWidth size="md" radius="md" mt="auto" disabled>
+          {today.status === "COMPLETED"
+            ? "今日の復習完了"
+            : "今日の復習対象はありません"}
         </Button>
       )}
     </Stack>
@@ -152,7 +131,7 @@ export default function TodayReviewCard() {
   const badge = data ? STATUS_BADGES[data.today.status] : null;
 
   return (
-    // PC 表示で隣のカードと高さを揃えるため、列いっぱいに広げ、中身を縦の中央に置く。
+    // PC 表示で隣のカードと高さを揃えるため、列いっぱいに広げる。
     <Card radius="lg" h="100%">
       <Group justify="space-between">
         <Title size="h2">今日の復習</Title>
@@ -163,16 +142,21 @@ export default function TodayReviewCard() {
         )}
       </Group>
       <Divider my="sm" />
-      <Stack flex={1} justify="center">
+      <Stack flex={1}>
         {data ? (
           <TodayReviewSummary
             today={data.today}
+            retryWaitingCount={
+              data.session?.items.filter(
+                (item) => item.status === "RETRY_WAITING",
+              ).length ?? 0
+            }
             onStart={() => navigate({ to: "/smart-review" })}
           />
         ) : isError ? (
           <Text c="dimmed">今日の復習を読み込めませんでした</Text>
         ) : (
-          <Center py="md">
+          <Center py="md" flex={1}>
             <Loader />
           </Center>
         )}
