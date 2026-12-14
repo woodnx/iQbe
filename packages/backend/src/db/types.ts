@@ -57,6 +57,7 @@ export type histories = {
     review_state: QuizLearningState | null;
     next_review_at: Timestamp | null;
     review_settings_version: number | null;
+    learning_step_minutes: number | null;
     review_session_item_id: number | null;
 };
 export type invite_codes = {

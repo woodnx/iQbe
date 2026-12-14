@@ -366,6 +366,44 @@ integration("MySQL API integration", () => {
       body: JSON.stringify(body),
     });
 
+  it("schedules a wrong answer with the user's learning step and records it on the history", async () => {
+    await db
+      .insertInto("user_preferences")
+      .values({
+        user_id: 1,
+        thinking_countdown_seconds: 5,
+        practice_quiz_count: 100,
+        learning_step_minutes: 10,
+        created: t(1),
+        modified: t(1),
+      })
+      .execute();
+
+    const clientAttemptId = randomUUID();
+    const response = await postPractice({
+      qid: "q1",
+      judgement: 0,
+      pressedWord: 0,
+      clientAttemptId,
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const practicedAt = new Date(body.practicedAt).getTime();
+    expect(new Date(body.outcome.review.nextReviewAt).getTime()).toBe(
+      practicedAt + 10 * 60 * 1000,
+    );
+
+    const history = await db
+      .selectFrom("histories")
+      .select(["learning_step_minutes", "review_settings_version"])
+      .where("client_attempt_id", "=", clientAttemptId)
+      .executeTakeFirstOrThrow();
+    expect(history).toEqual({
+      learning_step_minutes: 10,
+      review_settings_version: 1,
+    });
+  });
+
   it("acknowledges sequential and concurrent retries without changing the saved answer", async () => {
     const body = {
       qid: "q1",

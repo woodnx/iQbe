@@ -11,6 +11,8 @@ import History, { placeOnStudyDays } from "@/domains/History/index.js";
 import IQuizRepository from "@/domains/Quiz/IQuizRepository.js";
 import IReviewSessionRepository from "@/domains/ReviewSession/IReviewSessionRepository.js";
 import type { ReviewSessionAnswer } from "@/domains/ReviewSession/index.js";
+import type IUserPreferenceRepository from "@/domains/UserPreference/IUserPreferenceRepository.js";
+import UserPreference from "@/domains/UserPreference/index.js";
 import IUserQuizStateRepository from "@/domains/UserQuizState/IUserQuizStateRepository.js";
 import {
   CURRENT_REVIEW_SETTINGS_VERSION,
@@ -116,6 +118,7 @@ export default class PracticeUseCase {
     private growthEventRepository: IGrowthEventRepository,
     private reviewService: ReviewService,
     private reviewSessionRepository: IReviewSessionRepository,
+    private userPreferenceRepository: IUserPreferenceRepository,
   ) {}
 
   /**
@@ -246,12 +249,17 @@ export default class PracticeUseCase {
       savedState,
       pastAttempts,
     );
+    // 間違えた問題を再び出すまでの分数は、解答した時点の個人設定を使い、履歴にも残す。
+    const { learningStepMinutes } =
+      (await this.userPreferenceRepository.findByUid(uid)) ??
+      UserPreference.default(uid);
 
     // 時刻をロック取得後に読むのは、確定時刻の順序を処理順と一致させるため。
     const nextState = this.reviewService.scheduleReview(
       previousState,
       toReviewJudgement(judgement),
       laterOf(new Date(), previousState.lastReviewedAt),
+      learningStepMinutes,
     );
     const { lastReviewedAt: practicedAt, nextReviewAt } = nextState;
     if (practicedAt === null || nextReviewAt === null) {
@@ -297,6 +305,7 @@ export default class PracticeUseCase {
         reviewState: nextState.state,
         nextReviewAt,
         reviewSettingsVersion: CURRENT_REVIEW_SETTINGS_VERSION,
+        learningStepMinutes: learningStepMinutes.value,
       },
       reviewSessionItemId,
     );

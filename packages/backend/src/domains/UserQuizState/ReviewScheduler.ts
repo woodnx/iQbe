@@ -1,4 +1,5 @@
 import dayjs from "@/plugins/day.js";
+import LearningStepMinutes from "../UserPreference/LearningStepMinutes.js";
 import type IReviewAlgorithm from "./IReviewAlgorithm.js";
 import type { ReviewJudgement, ReviewSnapshot } from "./IReviewAlgorithm.js";
 import UserQuizState from "./index.js";
@@ -10,11 +11,22 @@ export const DEFAULT_DESIRED_RETENTION = 0.9;
 // 「定着」が甘くなり、成長画面の定着数をユーザー間で比べられなくなるため。
 export const MIN_RETRIEVABILITY_FOR_RETAINED = 0.9;
 
-// 版を上げずに DEFAULT_DESIRED_RETENTION や FsrsReviewAlgorithm の学習ステップを変えると、
-// 過去の解答を再生した結果が保存済みの状態と食い違う（histories.review_settings_version に当時の版を記録している）。
+// 全員共通の設定（DEFAULT_DESIRED_RETENTION、学習ステップの段の数、FSRS のパラメータ）の版。
+// 版を上げずにこれらを変えると、過去の解答を再生した結果が保存済みの状態と食い違う
+// （histories.review_settings_version に当時の版を記録している）。
+// 利用者ごとに変わる学習ステップの分数は版では表さず、解答ごとに histories.learning_step_minutes へ記録する。
 export const CURRENT_REVIEW_SETTINGS_VERSION = 1;
 
-export type PastReview = Readonly<{ judgement: number; practicedAt: Date }>;
+// 学習ステップの分数を記録していない解答（個人設定を導入する前）で使っていた値。
+// 利用者の既定値（LearningStepMinutes.DEFAULT）を後から変えても、過去の解答はこの値で再生する。
+export const LEGACY_LEARNING_STEP_MINUTES = 1;
+
+export type PastReview = Readonly<{
+  judgement: number;
+  practicedAt: Date;
+  /** 解答した時点の学習ステップの分数。記録が無い解答は null。 */
+  learningStepMinutes: number | null;
+}>;
 
 /** 解答済みの状態なのに、再生できる解答履歴が無い。推測で記憶モデルを作らないために投げる。 */
 export class UnreplayableReviewStateError extends Error {
@@ -79,6 +91,7 @@ export default class ReviewScheduler {
     previous: UserQuizState,
     judgement: ReviewJudgement,
     reviewedAt: Date,
+    learningStep: LearningStepMinutes,
   ): UserQuizState {
     toReviewJudgement(judgement);
     validateTime(previous, reviewedAt);
@@ -87,6 +100,7 @@ export default class ReviewScheduler {
       judgement,
       reviewedAt,
       DEFAULT_DESIRED_RETENTION,
+      learningStep.value,
     );
     const { isRetained } = this.estimateRetention(next, reviewedAt);
 
@@ -118,6 +132,10 @@ export default class ReviewScheduler {
           state,
           toReviewJudgement(pastReview.judgement),
           pastReview.practicedAt,
+          // 今の設定ではなく、解答した時点の分数で計算し直す。
+          new LearningStepMinutes(
+            pastReview.learningStepMinutes ?? LEGACY_LEARNING_STEP_MINUTES,
+          ),
         ),
       UserQuizState.create(uid, qid),
     );

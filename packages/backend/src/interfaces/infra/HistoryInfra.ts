@@ -26,6 +26,7 @@ type HistoryRow = {
   review_state: QuizLearningState | null;
   next_review_at: Date | null;
   review_settings_version: number | null;
+  learning_step_minutes: number | null;
   review_session_item_id_text: string | null;
 };
 
@@ -54,6 +55,7 @@ const toHistory = (row: HistoryRow): History =>
           reviewState: row.review_state,
           nextReviewAt: row.next_review_at,
           reviewSettingsVersion: row.review_settings_version,
+          learningStepMinutes: row.learning_step_minutes,
         }
       : null,
     row.review_session_item_id_text === null
@@ -105,6 +107,7 @@ export default class HistoryInfra implements IHistoryRepository {
         "histories.review_state",
         "histories.next_review_at",
         "histories.review_settings_version",
+        "histories.learning_step_minutes",
         sql<string | null>`CAST(histories.review_session_item_id AS CHAR)`.as(
           "review_session_item_id_text",
         ),
@@ -155,6 +158,7 @@ export default class HistoryInfra implements IHistoryRepository {
         "review_state",
         "next_review_at",
         "review_settings_version",
+        "learning_step_minutes",
         "review_session_item_id",
       ])
       .expression(
@@ -180,6 +184,9 @@ export default class HistoryInfra implements IHistoryRepository {
             eb
               .val(outcome?.reviewSettingsVersion ?? null)
               .as("review_settings_version"),
+            eb
+              .val(outcome?.learningStepMinutes ?? null)
+              .as("learning_step_minutes"),
             history.reviewSessionItemId === null
               ? eb.val(null).as("review_session_item_id")
               : toUnsignedId(history.reviewSessionItemId).as(

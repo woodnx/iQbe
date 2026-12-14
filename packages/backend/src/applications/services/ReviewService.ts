@@ -1,3 +1,4 @@
+import type LearningStepMinutes from "@/domains/UserPreference/LearningStepMinutes.js";
 import type UserQuizState from "@/domains/UserQuizState/index.js";
 import type { ReviewJudgement } from "@/domains/UserQuizState/IReviewAlgorithm.js";
 import type ReviewScheduler from "@/domains/UserQuizState/ReviewScheduler.js";
@@ -18,9 +19,15 @@ export default class ReviewService {
     previous: UserQuizState,
     judgement: ReviewJudgement,
     reviewedAt: Date,
+    learningStep: LearningStepMinutes,
   ) {
     const recordedAt = this.timeNormalizer.normalize(reviewedAt);
-    return this.scheduler.scheduleReview(previous, judgement, recordedAt);
+    return this.scheduler.scheduleReview(
+      previous,
+      judgement,
+      recordedAt,
+      learningStep,
+    );
   }
 
   estimateRetention(previous: UserQuizState, now: Date) {
