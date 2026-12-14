@@ -6,7 +6,7 @@ export type SmartReviewQuizItem = SmartReviewItem & { qid: string };
 /**
  * スマート復習の画面に何を出すか。
  *
- * - QUIZ: nextItemId の問題を出す。
+ * - QUIZ: nextItemId の問題を出す。items は、何問目かを数えるための ReviewSession の項目。
  * - WAITING: 解き直しを待つ。waitMs が過ぎたら取得 API を呼び直す。
  * - COMPLETED: 今日の復習完了。
  * - NONE: 今日の復習対象が初めから無い。
@@ -14,7 +14,12 @@ export type SmartReviewQuizItem = SmartReviewItem & { qid: string };
  * - ERROR: 開始 API を呼び直しても続けられない、または応答が食い違っている。
  */
 export type SmartReviewView =
-  | { kind: "QUIZ"; item: SmartReviewQuizItem; isRetry: boolean }
+  | {
+      kind: "QUIZ";
+      item: SmartReviewQuizItem;
+      isRetry: boolean;
+      items: readonly SmartReviewItem[];
+    }
   | { kind: "WAITING"; waitMs: number }
   | { kind: "COMPLETED" }
   | { kind: "NONE" }
@@ -39,6 +44,7 @@ export function decideSmartReviewView(
       kind: "QUIZ",
       item: { ...item, qid: item.qid },
       isRetry: item.status === "RETRY_READY",
+      items: session.items,
     };
   }
 

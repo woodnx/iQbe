@@ -6,7 +6,7 @@ import type { Scene } from "@/features/practice/components/PracticeSceneChanger"
 import { useAttemptSaver } from "@/features/practice/useAttemptSaver";
 import { useTimer } from "@/hooks";
 import { usePreferences } from "@/hooks/usePreferences";
-import type { TodayReview } from "@/utils/api-types";
+import type { SmartReviewItem, TodayReview } from "@/utils/api-types";
 import {
   Alert,
   Badge,
@@ -24,11 +24,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useRef, useState } from "react";
 import { loadSmartReview, type SmartReviewStep } from "../loadSmartReview";
+import { useReviewRound } from "../useReviewRound";
+import { QuizPositionLabel } from "./QuizPositionLabel";
 import SmartReviewWaiting from "./SmartReviewWaiting";
 
 /** 解答の保存後にどう進むか。 */
 interface AttemptContext {
   action: "next" | "quit";
+  /** 答えた項目と、その問題を出したときの応答の項目。何問目かを数えるのに使う。 */
+  itemId: string;
+  items: readonly SmartReviewItem[];
 }
 
 /** 今日の復習の進捗。ReviewSession の件数ではなく、いつも today で示す。 */
@@ -90,6 +95,7 @@ export default function SmartReviewScreen() {
   const pressedWord = useRef<{ itemId: string; position: number } | null>(null);
 
   const goHome = useCallback(() => router.navigate({ to: "/" }), [router]);
+  const round = useReviewRound();
 
   const show = (next: SmartReviewStep) => {
     pressedWord.current = null;
@@ -100,7 +106,8 @@ export default function SmartReviewScreen() {
 
   // 保存後の進行。拒否された解答を破棄して進むときも同じ。
   // 取得 API の失敗は投げ返し、useAttemptSaver の「もう一度保存する」で進行だけをやり直す。
-  const proceed = async ({ action }: AttemptContext) => {
+  const proceed = async ({ action, itemId, items }: AttemptContext) => {
+    round.recordAnswer(items, itemId);
     if (action === "quit") {
       await goHome();
       return;
@@ -172,7 +179,7 @@ export default function SmartReviewScreen() {
     );
   }
 
-  const { item, isRetry, quiz } = step.view;
+  const { item, isRetry, items, quiz } = step.view;
   const record = async (
     judgement: number,
     position: number,
@@ -185,7 +192,7 @@ export default function SmartReviewScreen() {
         pressedWord: position,
         reviewSessionItemId: item.itemId,
       },
-      { action },
+      { action, itemId: item.itemId, items },
     );
   };
   const resolveQuitPressedWord = () =>
@@ -215,14 +222,16 @@ export default function SmartReviewScreen() {
           }
         />
       </Group>
-      <TodayProgress today={step.today} />
-      {isRetry && (
-        <Center mb="xs">
-          <Badge color="orange" variant="light">
-            解き直し
-          </Badge>
-        </Center>
-      )}
+      <Stack gap="xs" mb="xs">
+        <QuizPositionLabel position={round.positionOf(items)} />
+        {isRetry && (
+          <Center>
+            <Badge color="orange" variant="light">
+              解き直し
+            </Badge>
+          </Center>
+        )}
+      </Stack>
       <PracticeQuizController
         key={`${item.itemId}:${generation}`}
         quiz={quiz}

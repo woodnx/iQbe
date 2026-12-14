@@ -20,15 +20,20 @@ import { useDisclosure } from "@mantine/hooks";
 import { IconCheck, IconSettings } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { toWaitMinutes } from "../formatRemaining";
 import {
   getCurrentSmartReview,
   SMART_REVIEW_CURRENT_QUERY_KEY,
 } from "../loadSmartReview";
+import { formatCount, percentOf } from "../todayReviewNumbers";
 
 interface SummaryProps {
   today: TodayReview;
   /** 今日の ReviewSession で、解き直しの時刻を待っている問題の数。 */
   retryWaitingCount?: number;
+  /** 出せる問題が無く再表示を待っているとき、次の問題が出せるまでのミリ秒。待っていなければ null。 */
+  waitMs?: number | null;
   onStart: () => void;
 }
 
@@ -40,13 +45,6 @@ const STATUS_BADGES: Record<
   COMPLETED: { label: "完了", color: "teal" },
   NONE: { label: "対象なし", color: "gray" },
 };
-
-/** 対象の数に対する割合（%）。対象が 0 件なら 0。 */
-const percentOf = (count: number, total: number) =>
-  total === 0 ? 0 : (count / total) * 100;
-
-/** 1000 問のような大きな数も読みやすいように、3 桁ごとに区切る。 */
-const formatCount = (count: number) => count.toLocaleString("ja-JP");
 
 /**
  * 進み具合の円。中心には問題数ではなく割合を出し、1000 問の日でも桁があふれないようにする。
@@ -118,12 +116,54 @@ function Headline({ today }: { today: TodayReview }) {
 }
 
 /**
+ * 再表示を待っている間のボタン。押しても待つだけなので押せなくし、あと何分かを出す。
+ * 時間が過ぎたら「続ける」に戻す（/smart-review を開けば、取得 API を呼び直して次の問題が出る）。
+ */
+function WaitingOrStartButton({
+  waitMs,
+  label,
+  onStart,
+}: {
+  waitMs: number;
+  label: string;
+  onStart: () => void;
+}) {
+  const [deadline] = useState(() => Date.now() + waitMs);
+  const [now, setNow] = useState(() => Date.now());
+  const remaining = deadline - now;
+
+  useEffect(() => {
+    if (remaining <= 0) return;
+    // 分の表示が変わる時刻まで待って、表示を更新する。
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(remaining, remaining % 60_000 || 60_000),
+    );
+    return () => clearTimeout(timer);
+  }, [remaining]);
+
+  if (remaining <= 0) {
+    return (
+      <Button fullWidth size="md" radius="md" mt="auto" onClick={onStart}>
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <Button fullWidth size="md" radius="md" mt="auto" disabled>
+      {`再表示待ち（あと ${toWaitMinutes(remaining)} 分）`}
+    </Button>
+  );
+}
+
+/**
  * today.status ごとの、今日の復習の進み具合と入口。
  * 左に割合の円、右に残りの問題数と内訳を並べる。
  */
 export function TodayReviewSummary({
   today,
   retryWaitingCount = 0,
+  waitMs = null,
   onStart,
 }: SummaryProps) {
   const inProgress = today.status === "IN_PROGRESS";
@@ -147,17 +187,21 @@ export function TodayReviewSummary({
             </Text>
           )}
           {inProgress && retryWaitingCount > 0 && (
-            // 解き直し待ちの問題も残りに含まれるので、「うち」で内訳として示す。
+            // 再表示待ちの問題も残りに含まれるので、「うち」で内訳として示す。
             <Text fz="sm" c="dimmed">
-              {`うち解き直し待ち ${formatCount(retryWaitingCount)} 問`}
+              {`うち再表示待ち ${formatCount(retryWaitingCount)} 問`}
             </Text>
           )}
         </Stack>
       </Group>
       {inProgress ? (
-        <Button fullWidth size="md" radius="md" mt="auto" onClick={onStart}>
-          {today.resolvedCount === 0 ? "始める" : "続ける"}
-        </Button>
+        <WaitingOrStartButton
+          // 取得し直して待ち時間が変わったら、数え直す。
+          key={waitMs ?? "ready"}
+          waitMs={waitMs ?? 0}
+          label={today.resolvedCount === 0 ? "始める" : "続ける"}
+          onStart={onStart}
+        />
       ) : (
         // 完了と対象なしは、押せないボタンの文言で伝える。
         <Button fullWidth size="md" radius="md" mt="auto" disabled>
@@ -229,6 +273,13 @@ export default function TodayReviewCard() {
               data.session?.items.filter(
                 (item) => item.status === "RETRY_WAITING",
               ).length ?? 0
+            }
+            waitMs={
+              data.session?.status === "WAITING" && data.session.nextAvailableAt
+                ? // 端末の時計はずれることがあるため、サーバーの時計どうしの差で待つ。
+                  Date.parse(data.session.nextAvailableAt) -
+                  Date.parse(data.session.serverTime)
+                : null
             }
             onStart={() => navigate({ to: "/smart-review" })}
           />
