@@ -109,5 +109,6 @@ function copyWithId(
     history.mode,
     studyDayPlacement,
     history.reviewOutcome,
+    history.reviewSessionItemId,
   );
 }

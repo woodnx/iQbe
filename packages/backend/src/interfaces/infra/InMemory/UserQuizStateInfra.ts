@@ -17,6 +17,22 @@ export class InMemoryUserQuizStateInfra implements IUserQuizStateRepository {
     return this.DB.get(keyOf(uid, qid)) ?? null;
   }
 
+  /** 作成者を持たないため、本人が作成した問題かは判定しない。同じ期限は qid 順。 */
+  async listDueBefore(uid: string, dueBefore: Date): Promise<UserQuizState[]> {
+    return [...this.DB.values()]
+      .filter(
+        (state) =>
+          state.uid === uid &&
+          state.nextReviewAt !== null &&
+          state.nextReviewAt.getTime() < dueBefore.getTime(),
+      )
+      .sort(
+        (a, b) =>
+          (a.nextReviewAt?.getTime() ?? 0) - (b.nextReviewAt?.getTime() ?? 0) ||
+          a.qid.localeCompare(b.qid),
+      );
+  }
+
   async findOrCreateForUpdate(
     uid: string,
     qid: string,

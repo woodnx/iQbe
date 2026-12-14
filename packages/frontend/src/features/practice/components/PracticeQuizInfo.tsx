@@ -6,7 +6,7 @@ import type {
   Mylist as ApiMylist,
   Workbook as ApiWorkbook,
 } from "@/utils/api-types";
-import { BoxProps, Card, Group, Overlay, Stack, Text } from "@mantine/core";
+import { Box, BoxProps, Group, Overlay, Stack, Text } from "@mantine/core";
 
 type Mylist = ApiMylist;
 type Workbook = ApiWorkbook;
@@ -34,7 +34,8 @@ export function PracticeQuizInfo({
   const isMobile = useIsMobile();
 
   return (
-    <Card {...other} px={8} py="md">
+    // 答えを隠す Overlay をこの枠の中に収めるため、位置の基準にする（Card と同じ）。
+    <Box {...other} pos="relative" py="md">
       <Group justify="space-between">
         <Stack gap={1}>
           <Text fz={isMobile ? "lg" : "xl"} fw="bold">
@@ -58,8 +59,9 @@ export function PracticeQuizInfo({
         {workbook ? <QuizWorkbookBadge workbook={workbook} /> : null}
       </Group>
       {!visible ? (
-        <Overlay backgroundOpacity={1} color="#fff" zIndex={100} />
+        // 答えを隠す板は、ページの背景（index.html の body の背景色）と同じ色にして目立たせない。
+        <Overlay backgroundOpacity={1} color="#F2F3F4" zIndex={100} />
       ) : null}
-    </Card>
+    </Box>
   );
 }

@@ -215,9 +215,8 @@ describe("validation and Hono RPC", () => {
     ).toBe(400);
   });
   it("converts named judgements and ISO dates for list and count filters", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findMany")
       .mockResolvedValue([]);
@@ -259,9 +258,8 @@ describe("validation and Hono RPC", () => {
     );
   });
   it("accepts ISO dates from the history components for history totals", async () => {
-    const { default: JudgementInfra } = await import(
-      "./interfaces/infra/JudgementInfra.js"
-    );
+    const { default: JudgementInfra } =
+      await import("./interfaces/infra/JudgementInfra.js");
     const { default: Judgement } = await import("./domains/Judgement/index.js");
     const find = vi
       .spyOn(JudgementInfra.prototype, "findByUidAndDate")
@@ -282,9 +280,8 @@ describe("validation and Hono RPC", () => {
     ]);
   });
   it("forwards all count filters including scalar judgement zero", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const count = vi.spyOn(QuizInfra.prototype, "count").mockResolvedValue(1);
     const response = await app.request(
       "/api/quizzes/size?tags=a&categories=2&judgements=0&tagMatchAll=true&crctAnsRatio=0&crctAnsRatio=100",
@@ -302,9 +299,8 @@ describe("validation and Hono RPC", () => {
     );
   });
   it("parses repeated and scalar array queries and false booleans", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findMany")
       .mockResolvedValue([]);
@@ -331,9 +327,8 @@ describe("validation and Hono RPC", () => {
     );
   });
   it("preserves query defaults", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findMany")
       .mockResolvedValue([]);
@@ -350,9 +345,8 @@ describe("validation and Hono RPC", () => {
   });
 
   it("accepts typed RPC JSON and returns the existing empty creation response", async () => {
-    const { AddQuizUseCase } = await import(
-      "./applications/usecases/Quiz/AddQuizUseCase.js"
-    );
+    const { AddQuizUseCase } =
+      await import("./applications/usecases/Quiz/AddQuizUseCase.js");
     const add = vi
       .spyOn(AddQuizUseCase.prototype, "execute")
       .mockResolvedValue({
@@ -408,9 +402,8 @@ describe("validation and Hono RPC", () => {
 
 describe("quiz lookup by IDs", () => {
   it("accepts typed RPC arrays and returns the existing quiz response shape", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const quizzes = ["second", "first"].map((qid) => ({
       qid,
       question: "Question",
@@ -438,9 +431,8 @@ describe("quiz lookup by IDs", () => {
   });
 
   it("accepts one or 100 IDs and returns an empty array when none are found", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findByQids")
       .mockResolvedValue([]);
@@ -475,9 +467,8 @@ describe("quiz lookup by IDs", () => {
       "uid=another-user",
     ].map((filter) => `qids=q1&${filter}`),
   ])("rejects invalid IDs or mixed search conditions: %s", async (query) => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findByQids")
       .mockResolvedValue([]);
@@ -585,9 +576,8 @@ describe("file uploads and static delivery", () => {
     },
   );
   it("stores profile uploads with the existing filename and URL", async () => {
-    const { default: UserInfra } = await import(
-      "./interfaces/infra/UserInfra.js"
-    );
+    const { default: UserInfra } =
+      await import("./interfaces/infra/UserInfra.js");
     const { default: User } = await import("./domains/User/index.js");
     const profile = new User(
       user.uid,
@@ -663,9 +653,8 @@ describe("file uploads and static delivery", () => {
 
 describe("successful API contracts", () => {
   it("preserves workbook CRUD JSON, dates, status codes and authenticated ownership", async () => {
-    const { default: WorkbookInfra } = await import(
-      "./interfaces/infra/WorkbookInfra.js"
-    );
+    const { default: WorkbookInfra } =
+      await import("./interfaces/infra/WorkbookInfra.js");
     const { default: Workbook } = await import("./domains/Workbook/index.js");
     const records = new Map<string, InstanceType<typeof Workbook>>();
     vi.spyOn(WorkbookInfra.prototype, "save").mockImplementation(
@@ -725,9 +714,8 @@ describe("successful API contracts", () => {
     expect(await deleted.json()).toEqual([]);
   });
   it("preserves auth login, signup, re-registration and token response fields", async () => {
-    const { default: AuthUseCase } = await import(
-      "./applications/usecases/AuthUseCase.js"
-    );
+    const { default: AuthUseCase } =
+      await import("./applications/usecases/AuthUseCase.js");
     const userData = {
       uid: user.uid,
       username: user.username,
@@ -771,9 +759,8 @@ describe("successful API contracts", () => {
     ).toEqual({ available: true });
   });
   it("completes category updates with an empty response", async () => {
-    const { UpdateCategoryUseCase } = await import(
-      "./applications/usecases/Category/UpdateCategoryUseCase.js"
-    );
+    const { UpdateCategoryUseCase } =
+      await import("./applications/usecases/Category/UpdateCategoryUseCase.js");
     const update = vi
       .spyOn(UpdateCategoryUseCase.prototype, "execute")
       .mockResolvedValue(undefined);
@@ -791,15 +778,12 @@ describe("successful API contracts", () => {
     });
   });
   it("keeps practice, favorite and mylist registration status codes", async () => {
-    const { default: PracticeUseCase } = await import(
-      "./applications/usecases/PracticeUseCase.js"
-    );
-    const { default: FavoriteUseCase } = await import(
-      "./applications/usecases/FavoriteUseCase.js"
-    );
-    const { default: RegisterUseCase } = await import(
-      "./applications/usecases/RegisterUseCase.js"
-    );
+    const { default: PracticeUseCase } =
+      await import("./applications/usecases/PracticeUseCase.js");
+    const { default: FavoriteUseCase } =
+      await import("./applications/usecases/FavoriteUseCase.js");
+    const { default: RegisterUseCase } =
+      await import("./applications/usecases/RegisterUseCase.js");
     const practiceResult = {
       attemptId: "108",
       qid: "q",
@@ -857,6 +841,7 @@ describe("successful API contracts", () => {
       0,
       0,
       "c382ab80-f895-42a7-9c36-1bba967ef26f",
+      null,
     );
   });
 });

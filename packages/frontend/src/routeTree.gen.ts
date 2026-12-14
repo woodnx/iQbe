@@ -20,6 +20,7 @@ import { Route as PracticeRouteImport } from './routes/practice'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingRouteImport } from './routes/setting'
+import { Route as SmartReviewRouteImport } from './routes/smart-review'
 import { Route as TrainingRouteImport } from './routes/training'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as MylistMidRouteImport } from './routes/mylist.$mid'
@@ -81,6 +82,11 @@ const SettingRoute = SettingRouteImport.update({
   path: '/setting',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SmartReviewRoute = SmartReviewRouteImport.update({
+  id: '/smart-review',
+  path: '/smart-review',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrainingRoute = TrainingRouteImport.update({
   id: '/training',
   path: '/training',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/search': typeof SearchRoute
   '/setting': typeof SettingRoute
+  '/smart-review': typeof SmartReviewRoute
   '/training': typeof TrainingRoute
   '/welcome': typeof WelcomeRoute
   '/mylist/$mid': typeof MylistMidRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/search': typeof SearchRoute
   '/setting': typeof SettingRoute
+  '/smart-review': typeof SmartReviewRoute
   '/training': typeof TrainingRoute
   '/welcome': typeof WelcomeRoute
   '/mylist/$mid': typeof MylistMidRoute
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/search': typeof SearchRoute
   '/setting': typeof SettingRoute
+  '/smart-review': typeof SmartReviewRoute
   '/training': typeof TrainingRoute
   '/welcome': typeof WelcomeRoute
   '/mylist/$mid': typeof MylistMidRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/search'
     | '/setting'
+    | '/smart-review'
     | '/training'
     | '/welcome'
     | '/mylist/$mid'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/search'
     | '/setting'
+    | '/smart-review'
     | '/training'
     | '/welcome'
     | '/mylist/$mid'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/search'
     | '/setting'
+    | '/smart-review'
     | '/training'
     | '/welcome'
     | '/mylist/$mid'
@@ -231,6 +243,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SearchRoute: typeof SearchRoute
   SettingRoute: typeof SettingRoute
+  SmartReviewRoute: typeof SmartReviewRoute
   TrainingRoute: typeof TrainingRoute
   WelcomeRoute: typeof WelcomeRoute
   MylistMidRoute: typeof MylistMidRoute
@@ -317,6 +330,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/smart-review': {
+      id: '/smart-review'
+      path: '/smart-review'
+      fullPath: '/smart-review'
+      preLoaderRoute: typeof SmartReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/training': {
       id: '/training'
       path: '/training'
@@ -367,6 +387,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SearchRoute: SearchRoute,
   SettingRoute: SettingRoute,
+  SmartReviewRoute: SmartReviewRoute,
   TrainingRoute: TrainingRoute,
   WelcomeRoute: WelcomeRoute,
   MylistMidRoute: MylistMidRoute,

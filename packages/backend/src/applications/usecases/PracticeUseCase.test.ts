@@ -6,6 +6,7 @@ import { createReviewService } from "@/interfaces/factories/createReviewService.
 import { InMemoryGrowthEventInfra } from "@/interfaces/infra/InMemory/GrowthEventInfra.js";
 import { InMemoryHistoryInfra } from "@/interfaces/infra/InMemory/HistoryInfra.js";
 import { InMemoryQuizInfra } from "@/interfaces/infra/InMemory/QuizInfra.js";
+import { InMemoryReviewSessionInfra } from "@/interfaces/infra/InMemory/ReviewSessionInfra.js";
 import { InMemoryUserQuizStateInfra } from "@/interfaces/infra/InMemory/UserQuizStateInfra.js";
 import PracticeUseCase from "./PracticeUseCase.js";
 
@@ -37,6 +38,7 @@ function setUp() {
   const histories = new InMemoryHistoryInfra();
   const states = new InMemoryUserQuizStateInfra();
   const growthEvents = new InMemoryGrowthEventInfra();
+  const sessions = new InMemoryReviewSessionInfra(states);
   const useCase = new PracticeUseCase(
     new MockTransactionManager(),
     quizzes,
@@ -44,8 +46,9 @@ function setUp() {
     states,
     growthEvents,
     createReviewService(),
+    sessions,
   );
-  return { useCase, quizzes, histories, states, growthEvents };
+  return { useCase, quizzes, histories, states, growthEvents, sessions };
 }
 
 const setNow = (instant: Date) => vi.setSystemTime(instant);
@@ -296,5 +299,263 @@ describe("PracticeUseCase.addPractice", () => {
       useCase.addPractice(UID, "q1", 1, 5, ATTEMPT_1),
     ).rejects.toThrow();
     expect(histories.DB).toHaveLength(0);
+  });
+});
+
+describe("PracticeUseCase.addPractice とスマート復習", () => {
+  const TODAY = "2026-11-16";
+  const ATTEMPT_4 = "7a9e0c3d-6b1f-4e2a-9c8d-2f4b6a8c0e1d";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    setNow(NOON_JST);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** q1・q2 の順に項目を持つ復習セッションを作り、qid ごとの itemId を返す。 */
+  async function startSession(
+    sessions: InMemoryReviewSessionInfra,
+    { uid = UID, studyDate = TODAY } = {},
+  ) {
+    const id = await sessions.create({
+      uid,
+      studyDate,
+      dueBefore: new Date(NOON_JST.getTime() + DAY),
+      startedAt: new Date(NOON_JST.getTime() - MINUTE),
+      targets: ["q1", "q2"].map((qid) => ({ qid, dueAt: NOON_JST })),
+    });
+    const session = await sessions.findById(uid, id);
+    if (!session) throw new Error("session not found");
+    const itemId = (qid: string) => {
+      const item = session.items.find((candidate) => candidate.qid === qid);
+      if (!item) throw new Error(`no item for ${qid}`);
+      return item.id;
+    };
+    return { id, q1: itemId("q1"), q2: itemId("q2") };
+  }
+
+  const itemOf = async (
+    sessions: InMemoryReviewSessionInfra,
+    id: bigint,
+    qid: string,
+    uid = UID,
+  ) =>
+    (await sessions.findById(uid, id))?.items.find((item) => item.qid === qid);
+
+  it("項目への正解は、履歴に SMART_REVIEW と項目を残して完了にする", async () => {
+    const { useCase, histories, sessions } = setUp();
+    const started = await startSession(sessions);
+
+    const result = await useCase.addPractice(
+      UID,
+      "q1",
+      1,
+      5,
+      ATTEMPT_1,
+      started.q1,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(histories.DB[0]).toMatchObject({
+      mode: "SMART_REVIEW",
+      reviewSessionItemId: started.q1,
+    });
+    expect(await itemOf(sessions, started.id, "q1")).toMatchObject({
+      lastAnsweredAt: NOON_JST,
+      completedAt: NOON_JST,
+    });
+    expect((await sessions.findById(UID, started.id))?.completedAt).toBeNull();
+  });
+
+  it("項目への不正解は解答時刻だけを記録し、解き直しは FSRS が決めた問題の期限になる", async () => {
+    const { useCase, sessions } = setUp();
+    const started = await startSession(sessions);
+
+    await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1, started.q1);
+
+    const item = await itemOf(sessions, started.id, "q1");
+    expect(item).toMatchObject({ lastAnsweredAt: NOON_JST, completedAt: null });
+    expect(item?.retryDueAt).toEqual(new Date(NOON_JST.getTime() + MINUTE));
+  });
+
+  it("最後の項目に正解すると、復習セッションを閉じる", async () => {
+    const { useCase, sessions } = setUp();
+    const started = await startSession(sessions);
+    await useCase.addPractice(UID, "q1", 1, 5, ATTEMPT_1, started.q1);
+    setNow(new Date(NOON_JST.getTime() + MINUTE));
+
+    await useCase.addPractice(UID, "q2", 1, 5, ATTEMPT_2, started.q2);
+
+    expect((await sessions.findById(UID, started.id))?.completedAt).toEqual(
+      new Date(NOON_JST.getTime() + MINUTE),
+    );
+  });
+
+  it.each([
+    ["他人の項目", (othersItemId: bigint) => othersItemId],
+    ["存在しない項目", (othersItemId: bigint) => othersItemId + 1000n],
+  ] as const)(
+    "%sへの解答は REVIEW_SESSION_ITEM_NOT_FOUND で、履歴・成長イベント・学習の記録を残さない",
+    async (_, itemIdOf) => {
+      const { useCase, histories, states, growthEvents, sessions } = setUp();
+      const others = await startSession(sessions, { uid: "other" });
+
+      const result = await useCase.addPractice(
+        UID,
+        "q1",
+        1,
+        5,
+        ATTEMPT_1,
+        itemIdOf(others.q1),
+      );
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "REVIEW_SESSION_ITEM_NOT_FOUND" },
+      });
+      expect(histories.DB).toHaveLength(0);
+      expect(growthEvents.DB.size).toBe(0);
+      // MySQL ではロック用に作った行も取り消される。メモリ上では未学習のまま残る。
+      expect((await states.findByUidAndQid(UID, "q1"))?.reviewCount ?? 0).toBe(
+        0,
+      );
+    },
+  );
+
+  it("項目と問題が食い違う解答は REVIEW_SESSION_ITEM_QUIZ_MISMATCH で、何も進めない", async () => {
+    const { useCase, histories, states, growthEvents, sessions } = setUp();
+    const started = await startSession(sessions);
+
+    const result = await useCase.addPractice(
+      UID,
+      "q2",
+      1,
+      5,
+      ATTEMPT_1,
+      started.q1,
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "REVIEW_SESSION_ITEM_QUIZ_MISMATCH" },
+    });
+    expect(histories.DB).toHaveLength(0);
+    expect(growthEvents.DB.size).toBe(0);
+    expect((await states.findByUidAndQid(UID, "q2"))?.reviewCount ?? 0).toBe(0);
+    expect(
+      (await itemOf(sessions, started.id, "q1"))?.lastAnsweredAt,
+    ).toBeNull();
+  });
+
+  it("同じ解答の再送では項目を二度進めず、項目を変えた再送は競合にする", async () => {
+    const { useCase, histories, sessions } = setUp();
+    const started = await startSession(sessions);
+    const first = await useCase.addPractice(
+      UID,
+      "q1",
+      0,
+      5,
+      ATTEMPT_1,
+      started.q1,
+    );
+    setNow(new Date(NOON_JST.getTime() + 2 * MINUTE));
+
+    const retried = await useCase.addPractice(
+      UID,
+      "q1",
+      0,
+      5,
+      ATTEMPT_1,
+      started.q1,
+    );
+    const changed = await useCase.addPractice(
+      UID,
+      "q1",
+      0,
+      5,
+      ATTEMPT_1,
+      started.q2,
+    );
+    const withoutItem = await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1);
+
+    expect(retried).toEqual(first);
+    expect(histories.DB).toHaveLength(1);
+    expect((await itemOf(sessions, started.id, "q1"))?.lastAnsweredAt).toEqual(
+      NOON_JST,
+    );
+    for (const conflict of [changed, withoutItem]) {
+      expect(conflict).toMatchObject({
+        ok: false,
+        error: { code: "CLIENT_ATTEMPT_ID_CONFLICT" },
+      });
+    }
+  });
+
+  it("別モードの正解は、今日の復習セッションの同じ問題を完了にし、最後なら閉じる", async () => {
+    const { useCase, histories, sessions } = setUp();
+    const started = await startSession(sessions);
+
+    await useCase.addPractice(UID, "q2", 1, 5, ATTEMPT_1);
+    expect(histories.DB[0]).toMatchObject({
+      mode: "FREE",
+      reviewSessionItemId: null,
+    });
+    expect((await itemOf(sessions, started.id, "q2"))?.completedAt).toEqual(
+      NOON_JST,
+    );
+
+    setNow(new Date(NOON_JST.getTime() + MINUTE));
+    await useCase.addPractice(UID, "q1", 1, 5, ATTEMPT_2);
+    expect((await sessions.findById(UID, started.id))?.completedAt).toEqual(
+      new Date(NOON_JST.getTime() + MINUTE),
+    );
+  });
+
+  it("別モードの不正解では項目を変えない", async () => {
+    const { useCase, sessions } = setUp();
+    const started = await startSession(sessions);
+
+    await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1);
+
+    expect(
+      (await itemOf(sessions, started.id, "q1"))?.lastAnsweredAt,
+    ).toBeNull();
+  });
+
+  it("前日の復習セッションの項目への解答は、履歴と学習状態に残し、項目は進めない", async () => {
+    const { useCase, histories, states, sessions } = setUp();
+    const started = await startSession(sessions, { studyDate: "2026-11-15" });
+
+    const result = await useCase.addPractice(
+      UID,
+      "q1",
+      1,
+      5,
+      ATTEMPT_1,
+      started.q1,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(histories.DB[0]?.reviewSessionItemId).toBe(started.q1);
+    expect((await states.findByUidAndQid(UID, "q1"))?.reviewCount).toBe(1);
+    expect(
+      (await itemOf(sessions, started.id, "q1"))?.lastAnsweredAt,
+    ).toBeNull();
+  });
+
+  it("完了した項目に後から届いた不正解は、履歴に残し、完了は取り消さない", async () => {
+    const { useCase, histories, sessions } = setUp();
+    const started = await startSession(sessions);
+    await useCase.addPractice(UID, "q1", 1, 5, ATTEMPT_1, started.q1);
+    setNow(new Date(NOON_JST.getTime() + MINUTE));
+
+    await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_4, started.q1);
+
+    expect(histories.DB).toHaveLength(2);
+    expect((await itemOf(sessions, started.id, "q1"))?.completedAt).toEqual(
+      NOON_JST,
+    );
   });
 });

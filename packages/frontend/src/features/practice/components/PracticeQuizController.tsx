@@ -1,5 +1,5 @@
 import type { Quiz as ApiQuiz } from "@/utils/api-types";
-import { BoxProps, Button, Card, Center, Group } from "@mantine/core";
+import { BoxProps, Button, Center, Group } from "@mantine/core";
 import {
   IconChevronsRight,
   IconPlaystationCircle,
@@ -67,7 +67,7 @@ export function PracticeQuizController({
   };
 
   return (
-    <Card radius="lg">
+    <>
       <PracticeTypewriteQuiz
         question={quiz.question}
         quizScene={quizScene}
@@ -132,6 +132,6 @@ export function PracticeQuizController({
           }
         />
       </Center>
-    </Card>
+    </>
   );
 }

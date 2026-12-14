@@ -8,6 +8,7 @@ const defineTitle = (pathname: string) => {
   if (pathname === "/") return "ホーム";
   else if (pathname === "/search") return "検索";
   else if (pathname === "/practice") return "演習";
+  else if (pathname === "/smart-review") return "スマート復習";
   else if (pathname === "/favorite") return "お気に入り";
   else if (pathname === "/history") return "履歴";
   else if (pathname === "/setting") return "設定";

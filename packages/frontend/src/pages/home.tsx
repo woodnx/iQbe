@@ -1,4 +1,3 @@
-import { Card, Grid, Modal, Tabs } from "@mantine/core";
 import {
   useRequestResetPassword,
   useSetRequestResetPassword,
@@ -6,7 +5,9 @@ import {
 import ActivityStatus from "@/features/activity/components/ActivityStatus";
 import ActivityUserRanking from "@/features/activity/components/ActivityUserRanking";
 import QuizSearchInput from "@/features/quiz/components/QuizSearchInput";
+import TodayReviewCard from "@/features/smartReview/components/TodayReviewCard";
 import ResetPasswordModal from "@/features/user/components/ResetPasswordModal";
+import { Card, Grid, Modal, Tabs } from "@mantine/core";
 
 export default function Home() {
   const requesting = useRequestResetPassword();
@@ -17,12 +18,15 @@ export default function Home() {
       <Modal opened={requesting} onClose={() => setRequesting(false)}>
         <ResetPasswordModal onSubmit={() => setRequesting(false)} />
       </Modal>
-      <Grid align="center">
+      <Grid align="stretch">
         <Grid.Col>
           <QuizSearchInput />
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6 }}>
-          <Card radius="lg" p={0}>
+          <TodayReviewCard />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 6 }}>
+          <Card radius="lg" p={0} h="100%">
             <Tabs defaultValue="status">
               <Tabs.List grow>
                 <Tabs.Tab value="status">演習状況</Tabs.Tab>
@@ -38,7 +42,6 @@ export default function Home() {
             </Tabs>
           </Card>
         </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6 }}></Grid.Col>
       </Grid>
     </>
   );

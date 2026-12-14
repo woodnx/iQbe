@@ -68,11 +68,15 @@ model histories {
   next_review_at       DateTime?          @db.DateTime(0)
   // 解答確定時に使った FSRS 設定の版。版の値を持つテーブルは設定機能の Issue で作る。
   review_settings_version Int?            @db.UnsignedInt
+  // スマート復習の対象項目への解答。他モードと FSRS 接続前の履歴は NULL。
+  review_session_item_id BigInt?          @db.UnsignedBigInt
   users             users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "histories_ibfk_1")
   quizzes           quizzes  @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "histories_ibfk_2")
   growth_events     growth_events[]
+  review_session_items review_session_items? @relation(fields: [review_session_item_id], references: [id], onDelete: SetNull, onUpdate: Restrict)
 
   @@unique([user_id, client_attempt_id])
+  @@index([review_session_item_id])
   @@unique([user_id, quiz_id, study_date, daily_attempt_number])
   @@index([user_id, quiz_id, practiced])
   @@index([quiz_id], map: "quiz_id")
@@ -198,6 +202,7 @@ model quizzes {
   mylists_quizzes    mylists_quizzes[]
   quiz_visible_users quiz_visible_users[]
   user_quiz_states   user_quiz_states[]
+  review_session_items review_session_items[]
   tagging            tagging[]
   categories         categories?          @relation(fields: [category_id], references: [id])
   sub_categories     sub_categories?      @relation(fields: [sub_category_id], references: [id])
@@ -320,6 +325,7 @@ model users {
   users_settings        users_settings[] @ignore
   workbooks             workbooks[]
   user_quiz_states       user_quiz_states[]
+  review_sessions        review_sessions[]
 }
 
 enum QuizLearningState {
@@ -409,5 +415,48 @@ model growth_events {
 
   @@unique([history_id, type])
   @@index([user_id, occurred_at])
+  @@index([quiz_id])
+}
+
+/// スマート復習の 1 回の取り組み。開始時点の対象を review_session_items に固定する。
+model review_sessions {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id        BigInt    @db.UnsignedBigInt
+  // 開始日（日本時間）。日付をまたいでも同じ回を続けるため、進行の判定には使わない。
+  study_date     DateTime  @db.Date
+  // 対象の境界（開始日の日本時間翌日 0 時）。復習期限がこれより前の問題を対象にした。
+  due_before     DateTime  @db.DateTime(0)
+  created_at     DateTime  @db.DateTime(0)
+  completed_at   DateTime? @db.DateTime(0)
+  // 進行中は user_id、完了で NULL。UNIQUE により進行中の回を 1 ユーザー 1 つに保つ。
+  active_user_id BigInt?   @unique @db.UnsignedBigInt
+  users          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  
+  review_session_items review_session_items[]
+
+  @@index([user_id, created_at])
+}
+
+/// 復習セッションの対象項目。解き直しの時刻は user_quiz_states.next_review_at を使う。
+model review_session_items {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  session_id       BigInt    @db.UnsignedBigInt
+  // 問題が削除されると NULL。項目を残し、削除済みとして対象外にする。
+  quiz_id          BigInt?   @db.UnsignedBigInt
+  // 初回の出題順（0 始まり）。
+  position         Int       @db.UnsignedInt
+  // 開始時点の復習期限。
+  due_at           DateTime  @db.DateTime(0)
+  // NULL は未解答。解き直しの時刻は列に持たず、user_quiz_states.next_review_at から読む。
+  last_answered_at DateTime? @db.DateTime(0)
+  // 正解した時刻。一度埋めたら戻さない。
+  completed_at     DateTime? @db.DateTime(0)
+  
+  review_sessions  review_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  quizzes          quizzes?        @relation(fields: [quiz_id], references: [id], onDelete: SetNull, onUpdate: Restrict)
+  histories        histories[]
+
+  @@unique([session_id, position])
+  @@unique([session_id, quiz_id])
   @@index([quiz_id])
 }

@@ -24,6 +24,7 @@ import quizzes from "./routes/quizzes.js";
 import register from "./routes/register.js";
 import request_reset_password from "./routes/request-reset-password.js";
 import reset_password from "./routes/reset-password.js";
+import smart_reviews from "./routes/smart-reviews.js";
 import tags from "./routes/tags.js";
 import unlike from "./routes/unlike.js";
 import unregister from "./routes/unregister.js";
@@ -87,6 +88,7 @@ export function createApp(
     .route("/api/register", register)
     .route("/api/request-reset-password", request_reset_password)
     .route("/api/reset-password", reset_password)
+    .route("/api/smart-reviews", smart_reviews)
     .route("/api/tags", tags)
     .route("/api/unlike", unlike)
     .route("/api/unregister", unregister)

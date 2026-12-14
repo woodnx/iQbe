@@ -89,28 +89,10 @@ export function PracticeTypewriteQuiz({
         striped
         style={{ borderRadius: "10px 10px 0 0" }}
       />
-      <Card
-        p="sm"
-        bg="gray.1"
-        mih="10em"
-        style={{ borderRadius: "0 0 15px 15px" }}
-      >
+      <Card p="sm" mih="10em" style={{ borderRadius: "0 0 15px 15px" }}>
         <Text fz={isMobile ? 15 : 16}>{typewriter.text}</Text>
         {!visible && (
           <Overlay bg="gray.4" opacity={1} center>
-            {/* <div style={{ width: 100, height: 100 }}>
-              <CircularProgressbar
-                value={countval}
-                text={`${Math.floor(countdownTimer.time / 1000)}`}
-                strokeWidth={14}
-                styles={buildStyles({
-                  textSize: "30px",
-                  textColor: "#228BE6",
-                  pathColor: "#228BE6",
-                  trailColor: "#ADB5BD",
-                })}
-              />
-            </div> */}
             <RingProgress
               size={140}
               thickness={17}
