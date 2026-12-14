@@ -889,3 +889,71 @@ describe("practice attempt validation", () => {
     },
   );
 });
+
+describe("user preferences", () => {
+  it("returns the preferences from the use case", async () => {
+    const { default: GetUserPreferenceUseCase } =
+      await import("./applications/usecases/UserPreference/GetUserPreferenceUseCase.js");
+    const data = {
+      thinkingCountdownSeconds: 5,
+      practiceQuizCount: 100,
+      learningStepMinutes: 1,
+    };
+    const get = vi
+      .spyOn(GetUserPreferenceUseCase.prototype, "execute")
+      .mockResolvedValue({ ok: true, data });
+
+    const response = await app.request("/api/preferences");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(data);
+    expect(get).toHaveBeenCalledWith(user.uid);
+  });
+
+  it("passes only the sent preferences to the use case", async () => {
+    const { default: UpdateUserPreferenceUseCase } =
+      await import("./applications/usecases/UserPreference/UpdateUserPreferenceUseCase.js");
+    const data = {
+      thinkingCountdownSeconds: 10,
+      practiceQuizCount: 100,
+      learningStepMinutes: 1,
+    };
+    const update = vi
+      .spyOn(UpdateUserPreferenceUseCase.prototype, "execute")
+      .mockResolvedValue({ ok: true, data });
+
+    const response = await jsonRequest(
+      "/api/preferences",
+      { thinkingCountdownSeconds: 10 },
+      "PATCH",
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(data);
+    expect(update).toHaveBeenCalledWith(user.uid, {
+      thinkingCountdownSeconds: 10,
+    });
+  });
+
+  it.each([
+    ["an empty change", {}],
+    ["seconds below the range", { thinkingCountdownSeconds: 0 }],
+    ["seconds above the range", { thinkingCountdownSeconds: 11 }],
+    ["a quiz count below the range", { practiceQuizCount: 0 }],
+    ["a quiz count above the range", { practiceQuizCount: 101 }],
+    ["minutes below the range", { learningStepMinutes: 0 }],
+    ["minutes above the range", { learningStepMinutes: 61 }],
+    ["a fractional value", { practiceQuizCount: 1.5 }],
+    ["a numeric string", { practiceQuizCount: "20" }],
+    ["an unknown preference", { practiceQuizCount: 20, maxView: 20 }],
+  ])("rejects %s before calling the use case", async (_, body) => {
+    const { default: UpdateUserPreferenceUseCase } =
+      await import("./applications/usecases/UserPreference/UpdateUserPreferenceUseCase.js");
+    const update = vi.spyOn(UpdateUserPreferenceUseCase.prototype, "execute");
+
+    const response = await jsonRequest("/api/preferences", body, "PATCH");
+
+    expect(response.status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
+});

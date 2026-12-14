@@ -20,6 +20,7 @@ import levels from "./routes/levels.js";
 import like from "./routes/like.js";
 import mylists from "./routes/mylists.js";
 import practice from "./routes/practice.js";
+import preferences from "./routes/preferences.js";
 import quizzes from "./routes/quizzes.js";
 import register from "./routes/register.js";
 import request_reset_password from "./routes/request-reset-password.js";
@@ -84,6 +85,7 @@ export function createApp(
     .route("/api/like", like)
     .route("/api/mylists", mylists)
     .route("/api/practice", practice)
+    .route("/api/preferences", preferences)
     .route("/api/quizzes", quizzes)
     .route("/api/register", register)
     .route("/api/request-reset-password", request_reset_password)

@@ -181,6 +181,14 @@ export type test_quizzes = {
     original_quiz_id: number;
     test_id: number;
 };
+export type user_preferences = {
+    user_id: number;
+    thinking_countdown_seconds: number;
+    practice_quiz_count: number;
+    learning_step_minutes: number;
+    created: Timestamp;
+    modified: Timestamp;
+};
 export type user_quiz_states = {
     user_id: number;
     quiz_id: number;
@@ -236,6 +244,7 @@ export type DB = {
     tagging: tagging;
     tags: tags;
     test_quizzes: test_quizzes;
+    user_preferences: user_preferences;
     user_quiz_states: user_quiz_states;
     users: users;
     workbooks: workbooks;

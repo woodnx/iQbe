@@ -153,3 +153,10 @@ export type SmartReviewDTO = {
   session: SmartReviewSessionDTO | null;
   today: TodayReviewDTO;
 };
+
+/** 利用者の個人設定。保存していない利用者には既定値を返し、保存済みかどうかは区別しない。 */
+export type UserPreferenceDTO = {
+  thinkingCountdownSeconds: number;
+  practiceQuizCount: number;
+  learningStepMinutes: number;
+};
