@@ -4,6 +4,9 @@ import {
   ReviewSessionStatus,
 } from "@/domains/ReviewSession/ReviewSessionProgress";
 import type { TodayReviewStatus } from "@/domains/ReviewSession/TodayReview";
+import type LearningStepMinutes from "@/domains/UserPreference/LearningStepMinutes";
+import type PracticeQuizCount from "@/domains/UserPreference/PracticeQuizCount";
+import type ThinkingCountdownSeconds from "@/domains/UserPreference/ThinkingCountdownSeconds";
 
 // Application DTOs are independent of HTTP routing and client type inference.
 export interface ErrorSchemaDTO {
@@ -159,4 +162,20 @@ export type UserPreferenceDTO = {
   thinkingCountdownSeconds: number;
   practiceQuizCount: number;
   learningStepMinutes: number;
+};
+
+type PreferenceRule<T extends { MIN: number; MAX: number; DEFAULT: number }> = {
+  min: T["MIN"];
+  max: T["MAX"];
+  defaultValue: T["DEFAULT"];
+};
+
+/**
+ * 個人設定の範囲と既定値を、値そのもの（例：max は number ではなく 10）の型で表す。
+ * フロントエンドは入力欄のために同じ値を持つので、この型で照らし合わせ、ずれたら型検査で失敗させる。
+ */
+export type UserPreferenceRulesDTO = {
+  thinkingCountdownSeconds: PreferenceRule<typeof ThinkingCountdownSeconds>;
+  practiceQuizCount: PreferenceRule<typeof PracticeQuizCount>;
+  learningStepMinutes: PreferenceRule<typeof LearningStepMinutes>;
 };

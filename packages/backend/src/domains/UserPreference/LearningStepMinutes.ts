@@ -8,7 +8,13 @@ export default class LearningStepMinutes extends ValueObject<
 > {
   /** 設定を導入する前に固定で使っていた値。 */
   static readonly DEFAULT = 1;
-  static readonly schema = z.number().int().min(1).max(60);
+  static readonly MIN = 1;
+  static readonly MAX = 60;
+  static readonly schema = z
+    .number()
+    .int()
+    .min(LearningStepMinutes.MIN)
+    .max(LearningStepMinutes.MAX);
 
   constructor(value: number) {
     super(value);
@@ -19,7 +25,7 @@ export default class LearningStepMinutes extends ValueObject<
   protected validate(value: number): void {
     if (!LearningStepMinutes.schema.safeParse(value).success) {
       throw new RangeError(
-        "Learning step minutes must be an integer from 1 to 60",
+        `Learning step minutes must be an integer from ${LearningStepMinutes.MIN} to ${LearningStepMinutes.MAX}`,
       );
     }
   }

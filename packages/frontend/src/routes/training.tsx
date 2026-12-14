@@ -1,3 +1,4 @@
+import { usePreferences } from "@/hooks/usePreferences";
 import { ContinueTrainingCard } from "@/features/training/components/ContinueTrainingCard";
 import { readResponse, rpc } from "@/utils/client";
 import { convertDates } from "@/utils/convertDates";
@@ -48,6 +49,7 @@ function RouteComponent() {
     null,
   ]);
   const navigate = useNavigate();
+  const { preferences } = usePreferences();
   const maxWorkbook = 5;
   const isWorkbooksExist = workbooks && workbooks.length > 0;
 
@@ -99,7 +101,7 @@ function RouteComponent() {
                             search: () => ({
                               page: 1,
                               seed,
-                              maxView: 100,
+                              maxView: preferences.practiceQuizCount,
                               wids: workbook.wid,
                               judgements: judgements,
                               isTransfer: true,
@@ -233,7 +235,7 @@ function RouteComponent() {
                         search: () => ({
                           page: 1,
                           seed,
-                          maxView: 100,
+                          maxView: preferences.practiceQuizCount,
                           since: d[0],
                           until: d[1],
                           judgements: judgements,

@@ -1,3 +1,4 @@
+import { usePreferences } from "@/hooks/usePreferences";
 import { LibraryItem } from "@/features/library/components/LibraryItem";
 import { readResponse, rpc } from "@/utils/client";
 import {
@@ -41,6 +42,7 @@ function RouteComponent() {
     m.name.toLowerCase().includes(search.toLowerCase().trim()),
   );
   const navigate = useNavigate();
+  const { preferences } = usePreferences();
 
   return (
     <>
@@ -102,7 +104,7 @@ function RouteComponent() {
                                   search: () => ({
                                     page: 1,
                                     seed,
-                                    maxView: 100,
+                                    maxView: preferences.practiceQuizCount,
                                     wids: workbook.wid,
                                     judgements: judgements,
                                     isTransfer: true,
@@ -181,7 +183,7 @@ function RouteComponent() {
                                   search: () => ({
                                     page: 1,
                                     seed,
-                                    maxView: 100,
+                                    maxView: preferences.practiceQuizCount,
                                     judgements: judgements,
                                     mid: mylist.mid,
                                     isTransfer: true,

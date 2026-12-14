@@ -8,7 +8,13 @@ export default class ThinkingCountdownSeconds extends ValueObject<
 > {
   /** 設定を導入する前に固定で使っていた値。 */
   static readonly DEFAULT = 5;
-  static readonly schema = z.number().int().min(1).max(10);
+  static readonly MIN = 1;
+  static readonly MAX = 10;
+  static readonly schema = z
+    .number()
+    .int()
+    .min(ThinkingCountdownSeconds.MIN)
+    .max(ThinkingCountdownSeconds.MAX);
 
   constructor(value: number) {
     super(value);
@@ -19,7 +25,7 @@ export default class ThinkingCountdownSeconds extends ValueObject<
   protected validate(value: number): void {
     if (!ThinkingCountdownSeconds.schema.safeParse(value).success) {
       throw new RangeError(
-        "Thinking countdown seconds must be an integer from 1 to 10",
+        `Thinking countdown seconds must be an integer from ${ThinkingCountdownSeconds.MIN} to ${ThinkingCountdownSeconds.MAX}`,
       );
     }
   }
