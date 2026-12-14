@@ -53,7 +53,12 @@ describe("decideSmartReviewView", () => {
       },
       true,
     );
-    expect(view).toEqual({ kind: "QUIZ", item: second, isRetry: false });
+    expect(view).toEqual({
+      kind: "QUIZ",
+      item: second,
+      isRetry: false,
+      items: [item(), second],
+    });
   });
 
   it("RETRY_READY の問題には解き直しの印を付ける", () => {

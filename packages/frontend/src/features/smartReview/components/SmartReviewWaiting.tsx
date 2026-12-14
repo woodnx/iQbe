@@ -17,7 +17,7 @@ interface Props {
   onQuit: () => void;
 }
 
-/** 出せる問題が無く、解き直しを待っている間の表示。完了とは表示しない。 */
+/** 出せる問題が無く、間違えた問題の再表示を待っている間の表示。完了とは表示しない。 */
 export default function SmartReviewWaiting({
   waitMs,
   today,
@@ -44,7 +44,7 @@ export default function SmartReviewWaiting({
   return (
     <Card radius="lg" p="xl">
       <Stack align="center" gap="sm">
-        <Title order={2}>解き直しを待っています</Title>
+        <Title order={2}>再表示を待っています</Title>
         <Text c="dimmed">次の問題まで</Text>
         <Text fz={38} fw={700} role="timer">
           {formatRemaining(remaining)}

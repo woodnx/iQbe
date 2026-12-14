@@ -3,10 +3,14 @@ import { MantineProvider } from "@mantine/core";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { formatRemaining } from "./formatRemaining";
+import { formatRemaining, toWaitMinutes } from "./formatRemaining";
 import { TodayReviewSummary } from "./components/TodayReviewCard";
 
-const render = (today: TodayReview, retryWaitingCount?: number) =>
+const render = (
+  today: TodayReview,
+  retryWaitingCount?: number,
+  waitMs?: number | null,
+) =>
   renderToString(
     createElement(
       MantineProvider,
@@ -14,6 +18,7 @@ const render = (today: TodayReview, retryWaitingCount?: number) =>
       createElement(TodayReviewSummary, {
         today,
         retryWaitingCount,
+        waitMs,
         onStart: vi.fn(),
       }),
     ),
@@ -41,7 +46,7 @@ describe("TodayReviewSummary", () => {
   it("IN_PROGRESS では残りの問題数を添える", () => {
     const html = render(today({}));
     expect(html).toContain("残り 18 問");
-    expect(html).not.toContain("解き直し待ち");
+    expect(html).not.toContain("再表示待ち");
   });
 
   it("1000 問の日も、割合と 3 桁区切りの数で出す", () => {
@@ -61,10 +66,25 @@ describe("TodayReviewSummary", () => {
     expect(html).not.toContain("100%");
   });
 
-  it("解き直しを待つ問題があれば、残りの内訳として添える", () => {
+  it("再表示を待つ問題があれば、残りの内訳として添える", () => {
     const html = render(today({}), 2);
     expect(html).toContain("残り 18 問");
-    expect(html).toContain("うち解き直し待ち 2 問");
+    expect(html).toContain("うち再表示待ち 2 問");
+  });
+
+  it("再表示を待っている間は、押せない「再表示待ち」ボタンにあと何分かを出す", () => {
+    const html = render(today({}), 2, 125_000);
+    expect(html).toMatch(
+      /<button[^>]*disabled[^>]*>.*再表示待ち（あと 3 分）/s,
+    );
+    expect(html).not.toContain("続ける");
+  });
+
+  it("待ち時間が過ぎていれば「続ける」", () => {
+    const html = render(today({}), 2, 0);
+    expect(html).toContain("続ける");
+    // 内訳の「うち再表示待ち 2 問」は残るので、ボタンの文言だけを確かめる。
+    expect(html).not.toContain("再表示待ち（");
   });
 
   it("まだ 1 問も片付いていなければ「始める」", () => {
@@ -121,5 +141,14 @@ describe("formatRemaining", () => {
     [-1, "0:00"],
   ])("%i ミリ秒は %s", (ms, text) => {
     expect(formatRemaining(ms)).toBe(text);
+  });
+});
+
+describe("toWaitMinutes", () => {
+  it("分を切り上げ、1 分未満でも 1 分と数える", () => {
+    expect(toWaitMinutes(1)).toBe(1);
+    expect(toWaitMinutes(60_000)).toBe(1);
+    expect(toWaitMinutes(60_001)).toBe(2);
+    expect(toWaitMinutes(0)).toBe(1);
   });
 });
