@@ -66,8 +66,11 @@ model histories {
   previous_judgement   Int?               @db.TinyInt
   review_state         QuizLearningState?
   next_review_at       DateTime?          @db.DateTime(0)
-  // 解答確定時に使った FSRS 設定の版。版の値を持つテーブルは設定機能の Issue で作る。
+  // 解答確定時に使った、全員共通の FSRS 設定（目標定着率など）の版。利用者ごとの設定は learning_step_minutes などの列に残す。
   review_settings_version Int?            @db.UnsignedInt
+  // 解答した時点の、間違えた問題を再び出すまでの分数（FSRS の学習ステップ、利用者の個人設定）。
+  // 過去の解答を再生するときに当時の値で計算するために残す。NULL は個人設定を導入する前の解答で、1 分として扱う。
+  learning_step_minutes   Int?            @db.UnsignedInt
   // スマート復習の対象項目への解答。他モードと FSRS 接続前の履歴は NULL。
   review_session_item_id BigInt?          @db.UnsignedBigInt
   users             users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "histories_ibfk_1")
@@ -326,6 +329,7 @@ model users {
   workbooks             workbooks[]
   user_quiz_states       user_quiz_states[]
   review_sessions        review_sessions[]
+  user_preferences       user_preferences?
 }
 
 enum QuizLearningState {
@@ -459,4 +463,19 @@ model review_session_items {
   @@unique([session_id, position])
   @@unique([session_id, quiz_id])
   @@index([quiz_id])
+}
+
+// 利用者ごとの個人設定。1 利用者 1 行で、設定ごとに 1 列を持つ。
+// 行は保存したときに初めて作る。行が無い利用者には、コードの既定値（domains/UserPreference）を使う。
+model user_preferences {
+  user_id                    BigInt   @id @db.UnsignedBigInt
+  // Thinking（押してから答えるまで）のカウントダウン秒数。
+  thinking_countdown_seconds Int      @db.UnsignedInt
+  // 1 回の演習で出題する問題数。
+  practice_quiz_count        Int      @db.UnsignedInt
+  // 間違えた問題を再び出すまでの分数（FSRS の学習ステップ）。
+  learning_step_minutes      Int      @db.UnsignedInt
+  created                    DateTime @db.DateTime(0)
+  modified                   DateTime @db.DateTime(0)
+  users                      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
 }

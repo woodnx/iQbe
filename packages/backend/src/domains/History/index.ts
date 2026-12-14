@@ -31,6 +31,8 @@ export type ReviewOutcome = Readonly<{
   reviewState: QuizLearningState;
   nextReviewAt: Date;
   reviewSettingsVersion: number;
+  /** 計算に使った、間違えた問題を再び出すまでの分数。個人設定を導入する前の解答は null。 */
+  learningStepMinutes: number | null;
 }>;
 
 export default class History {
@@ -91,6 +93,11 @@ export default class History {
 
   get reviewSessionItemId(): bigint | null {
     return this._reviewSessionItemId;
+  }
+
+  /** 過去の解答を再生するときに使う、当時の学習ステップの分数。記録が無い解答は null。 */
+  get learningStepMinutes(): number | null {
+    return this._reviewOutcome?.learningStepMinutes ?? null;
   }
 
   hasSameAnswer(other: History): boolean {

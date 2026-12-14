@@ -92,17 +92,17 @@ function RouteComponent() {
                         color="green"
                         onClick={() =>
                           modals.openContextModal({
-                            modal: "practiceSetting",
-                            title: "演習の設定",
+                            modal: "practiceStart",
+                            title: "演習を始める",
                             innerProps: {
-                              onTrain: (judgements) => {
+                              onTrain: (judgements, maxView) => {
                                 const seed = Math.floor(Math.random() * 100000);
                                 navigate({
                                   to: "/practice",
                                   search: () => ({
                                     page: 1,
                                     seed,
-                                    maxView: 100,
+                                    maxView,
                                     wids: workbook.wid,
                                     judgements: judgements,
                                     isTransfer: true,
@@ -171,17 +171,17 @@ function RouteComponent() {
                         color="green"
                         onClick={() =>
                           modals.openContextModal({
-                            modal: "practiceSetting",
-                            title: "演習の設定",
+                            modal: "practiceStart",
+                            title: "演習を始める",
                             innerProps: {
-                              onTrain: (judgements) => {
+                              onTrain: (judgements, maxView) => {
                                 const seed = Math.floor(Math.random() * 100000);
                                 navigate({
                                   to: "/practice",
                                   search: () => ({
                                     page: 1,
                                     seed,
-                                    maxView: 100,
+                                    maxView,
                                     judgements: judgements,
                                     mid: mylist.mid,
                                     isTransfer: true,

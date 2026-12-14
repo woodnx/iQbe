@@ -103,6 +103,7 @@ integration("MySQL API integration", () => {
     new Date(`2026-10-${String(day).padStart(2, "0")}T12:00:00Z`);
   beforeEach(async () => {
     for (const table of [
+      "user_preferences",
       "user_quiz_states",
       "tagging",
       "favorites",
@@ -364,6 +365,44 @@ integration("MySQL API integration", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+
+  it("schedules a wrong answer with the user's learning step and records it on the history", async () => {
+    await db
+      .insertInto("user_preferences")
+      .values({
+        user_id: 1,
+        thinking_countdown_seconds: 5,
+        practice_quiz_count: 100,
+        learning_step_minutes: 10,
+        created: t(1),
+        modified: t(1),
+      })
+      .execute();
+
+    const clientAttemptId = randomUUID();
+    const response = await postPractice({
+      qid: "q1",
+      judgement: 0,
+      pressedWord: 0,
+      clientAttemptId,
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const practicedAt = new Date(body.practicedAt).getTime();
+    expect(new Date(body.outcome.review.nextReviewAt).getTime()).toBe(
+      practicedAt + 10 * 60 * 1000,
+    );
+
+    const history = await db
+      .selectFrom("histories")
+      .select(["learning_step_minutes", "review_settings_version"])
+      .where("client_attempt_id", "=", clientAttemptId)
+      .executeTakeFirstOrThrow();
+    expect(history).toEqual({
+      learning_step_minutes: 10,
+      review_settings_version: 1,
+    });
+  });
 
   it("acknowledges sequential and concurrent retries without changing the saved answer", async () => {
     const body = {
@@ -2663,6 +2702,85 @@ integration("MySQL API integration", () => {
       await connection.end();
     }
   }, 60000);
+
+  it("returns default preferences and upserts one row per user", async () => {
+    const defaults = {
+      thinkingCountdownSeconds: 5,
+      practiceQuizCount: 100,
+      learningStepMinutes: 1,
+    };
+    const patch = (body: unknown) =>
+      app.request("/api/preferences", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const rows = () =>
+      db
+        .selectFrom("user_preferences")
+        .select([
+          "user_id",
+          "thinking_countdown_seconds",
+          "practice_quiz_count",
+          "learning_step_minutes",
+        ])
+        .orderBy("user_id")
+        .execute();
+
+    const initial = await app.request("/api/preferences");
+    expect(initial.status).toBe(200);
+    expect(await initial.json()).toEqual(defaults);
+    expect(await rows()).toEqual([]);
+
+    await db
+      .insertInto("user_preferences")
+      .values({
+        user_id: 2,
+        thinking_countdown_seconds: 9,
+        practice_quiz_count: 9,
+        learning_step_minutes: 9,
+        created: t(1),
+        modified: t(1),
+      })
+      .execute();
+
+    const first = await patch({ thinkingCountdownSeconds: 3 });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({
+      ...defaults,
+      thinkingCountdownSeconds: 3,
+    });
+    const second = await patch({
+      practiceQuizCount: 20,
+      learningStepMinutes: 60,
+    });
+    expect(await second.json()).toEqual({
+      thinkingCountdownSeconds: 3,
+      practiceQuizCount: 20,
+      learningStepMinutes: 60,
+    });
+
+    expect(await rows()).toEqual([
+      {
+        user_id: 1,
+        thinking_countdown_seconds: 3,
+        practice_quiz_count: 20,
+        learning_step_minutes: 60,
+      },
+      {
+        user_id: 2,
+        thinking_countdown_seconds: 9,
+        practice_quiz_count: 9,
+        learning_step_minutes: 9,
+      },
+    ]);
+    expect(await (await app.request("/api/preferences")).json()).toEqual({
+      thinkingCountdownSeconds: 3,
+      practiceQuizCount: 20,
+      learningStepMinutes: 60,
+    });
+    expect((await patch({ practiceQuizCount: 101 })).status).toBe(400);
+  });
 
   (process.env.API_BENCHMARK === "1" ? it : it.skip)(
     "benchmarks equivalent aggregation/count SQL and inspects history index plans",

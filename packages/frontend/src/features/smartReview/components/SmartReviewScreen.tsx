@@ -5,6 +5,7 @@ import { PracticeSaveStatus } from "@/features/practice/components/PracticeSaveS
 import type { Scene } from "@/features/practice/components/PracticeSceneChanger";
 import { useAttemptSaver } from "@/features/practice/useAttemptSaver";
 import { useTimer } from "@/hooks";
+import { usePreferences } from "@/hooks/usePreferences";
 import type { TodayReview } from "@/utils/api-types";
 import {
   Alert,
@@ -67,6 +68,7 @@ function Finished({
 
 export default function SmartReviewScreen() {
   const router = useRouter();
+  const { preferences } = usePreferences();
   // 画面を開いたときだけ開始 API を呼ぶ。以降は取得 API で読んだ結果を latest に置く。
   const initial = useQuery({
     queryKey: ["smart-review", "start"],
@@ -226,7 +228,7 @@ export default function SmartReviewScreen() {
         quiz={quiz}
         scene={scene}
         ignoreLimit={3000}
-        countLimit={5000}
+        countLimit={preferences.thinkingCountdownSeconds * 1000}
         disabled={saveState !== "idle"}
         onJudge={(judgement, position) => record(judgement, position, "next")}
         onPressedWordChange={(position) => {

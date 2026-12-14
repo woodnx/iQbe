@@ -14,6 +14,8 @@ interface FilteringModalProps {
     maxView?: number,
   ) => void;
   isFilterKeyword?: boolean;
+  /** FilteringForm の問題数の初期値。 */
+  initialMaxView?: number;
   initalState?: boolean;
   opened?: boolean;
   onOpen?: () => void;
@@ -23,6 +25,7 @@ interface FilteringModalProps {
 export default function FilteringModal({
   opened: outerOpened,
   isFilterKeyword = false,
+  initialMaxView,
   onSubmit = () => {},
   onClose,
 }: FilteringModalProps) {
@@ -42,7 +45,10 @@ export default function FilteringModal({
       pos="absolute"
     >
       <FilteringForm
+        // 初期値は作成時にだけ読まれるので、設定を読み終えて値が変わったら作り直す。
+        key={initialMaxView}
         isFilterKeyword={isFilterKeyword}
+        initialMaxView={initialMaxView}
         onSubmit={({
           wids,
           keyword,

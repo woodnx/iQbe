@@ -60,7 +60,7 @@ export async function readResponse<
   return (text ? data : undefined) as ResponseData<R>;
 }
 
-// Preserve meaningful false/zero values and omit unset query parameters.
+// 意味のある false や 0 は残し、値の無いクエリパラメータ（null・undefined・NaN）は取り除く。
 export const cleanQuery = <T extends object>(query: T): T =>
   Object.fromEntries(
     Object.entries(query).filter(
@@ -69,7 +69,7 @@ export const cleanQuery = <T extends object>(query: T): T =>
     ),
   ) as T;
 
-// Legacy ranking failures return text with HTTP 200; expose them as query errors.
+// 古いランキング API は失敗してもステータス 200 でテキストを返すため、クエリのエラーとして扱えるようにする。
 export async function readJsonResponse<
   R extends ClientResponse<unknown, number, string>,
 >(response: R): Promise<Exclude<ResponseData<R>, string>> {

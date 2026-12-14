@@ -11,11 +11,14 @@ import FilteringWorkbook from "./FilteringWorkbook";
 
 interface FilteringModalProps {
   isFilterKeyword?: boolean;
+  /** 問題数の初期値。一覧画面では表示件数、演習画面では 1 回の演習の問題数として使われる。 */
+  initialMaxView?: number;
   onSubmit?: (params: QuizRequestParams) => void;
 }
 
 export default function FilteringModal({
   isFilterKeyword = false,
+  initialMaxView = 100,
   onSubmit = () => {},
 }: FilteringModalProps) {
   const form = useForm({
@@ -23,7 +26,7 @@ export default function FilteringModal({
       wids: undefined,
       keyword: "",
       keywordOption: 1,
-      maxView: 100,
+      maxView: initialMaxView,
       categories: undefined,
       tags: undefined,
       tagMatchAll: false,

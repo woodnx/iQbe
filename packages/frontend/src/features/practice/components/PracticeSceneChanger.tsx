@@ -7,6 +7,7 @@ import PracticeResultModal from "@/features/practice/components/PracticeResultMo
 import { PracticeSaveStatus } from "@/features/practice/components/PracticeSaveStatus";
 import { useAttemptSaver } from "@/features/practice/useAttemptSaver";
 import { useTimer } from "@/hooks";
+import { usePreferences } from "@/hooks/usePreferences";
 import { db } from "@/plugins/db";
 import type { Quiz as ApiQuiz } from "@/utils/api-types";
 import { Group, Loader, Overlay, Text } from "@mantine/core";
@@ -45,6 +46,7 @@ export default function PracticeSceneChanger({
   onFilter = () => {},
 }: Props) {
   const search = useSearch({ from: "/practice" });
+  const { preferences } = usePreferences();
   const startImmediately =
     resumeId !== undefined || isTransfer || search.seed != null;
   const [nowNumber, setNowNumber] = useState(initialIndex);
@@ -185,6 +187,7 @@ export default function PracticeSceneChanger({
       ) : null}
       <FilteringModal
         isFilterKeyword={true}
+        initialMaxView={preferences.practiceQuizCount}
         opened={filtering}
         onSubmit={toFilter}
         onClose={toFilter}
@@ -230,6 +233,7 @@ export default function PracticeSceneChanger({
       <Group justify="space-between">
         <FilteringModalButton
           disabled={saveState !== "idle"}
+          initialMaxView={preferences.practiceQuizCount}
           onSubmit={toFilter}
         />
         <PracticeQuitModal
@@ -252,7 +256,7 @@ export default function PracticeSceneChanger({
           quiz={quiz}
           scene={scene}
           ignoreLimit={3000}
-          countLimit={5000}
+          countLimit={preferences.thinkingCountdownSeconds * 1000}
           disabled={saveState !== "idle"}
           onJudge={(j, w) => record(j, w, "next")}
           onPressedWordChange={(position) => {

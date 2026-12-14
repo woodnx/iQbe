@@ -15,11 +15,14 @@ export interface FilteringModalButton extends ButtonProps {
     maxView?: number,
   ) => void;
   onClose?: () => void;
+  /** 開いた FilteringForm の問題数の初期値。 */
+  initialMaxView?: number;
 }
 
 export default function FilteringModalButton({
   onSubmit = () => {},
   onClose = () => {},
+  initialMaxView,
   ...others
 }: FilteringModalButton) {
   const isMobile = useIsMobile();
@@ -32,6 +35,7 @@ export default function FilteringModalButton({
       title: "絞り込み",
       innerProps: {
         isFilterKeyword: true,
+        initialMaxView,
         onSubmit: (v: QuizRequestParams) => {
           onSubmit(
             v.wids || undefined,

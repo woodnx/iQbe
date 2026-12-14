@@ -1,12 +1,15 @@
 import { MockTransactionManager } from "@/applications/shared/MockTransactionManager.js";
 import History from "@/domains/History/index.js";
 import Quiz from "@/domains/Quiz/index.js";
+import LearningStepMinutes from "@/domains/UserPreference/LearningStepMinutes.js";
+import UserPreference from "@/domains/UserPreference/index.js";
 import UserQuizState from "@/domains/UserQuizState/index.js";
 import { createReviewService } from "@/interfaces/factories/createReviewService.js";
 import { InMemoryGrowthEventInfra } from "@/interfaces/infra/InMemory/GrowthEventInfra.js";
 import { InMemoryHistoryInfra } from "@/interfaces/infra/InMemory/HistoryInfra.js";
 import { InMemoryQuizInfra } from "@/interfaces/infra/InMemory/QuizInfra.js";
 import { InMemoryReviewSessionInfra } from "@/interfaces/infra/InMemory/ReviewSessionInfra.js";
+import { InMemoryUserPreferenceInfra } from "@/interfaces/infra/InMemory/UserPreferenceInfra.js";
 import { InMemoryUserQuizStateInfra } from "@/interfaces/infra/InMemory/UserQuizStateInfra.js";
 import PracticeUseCase from "./PracticeUseCase.js";
 
@@ -39,6 +42,7 @@ function setUp() {
   const states = new InMemoryUserQuizStateInfra();
   const growthEvents = new InMemoryGrowthEventInfra();
   const sessions = new InMemoryReviewSessionInfra(states);
+  const preferences = new InMemoryUserPreferenceInfra();
   const useCase = new PracticeUseCase(
     new MockTransactionManager(),
     quizzes,
@@ -47,8 +51,17 @@ function setUp() {
     growthEvents,
     createReviewService(),
     sessions,
+    preferences,
   );
-  return { useCase, quizzes, histories, states, growthEvents, sessions };
+  return {
+    useCase,
+    quizzes,
+    histories,
+    states,
+    growthEvents,
+    sessions,
+    preferences,
+  };
 }
 
 const setNow = (instant: Date) => vi.setSystemTime(instant);
@@ -198,6 +211,49 @@ describe("PracticeUseCase.addPractice", () => {
     expect(JSON.stringify(result)).not.toContain("ettingsVersion");
   });
 
+  it("設定していない利用者の解答は、1 分で計算して履歴に 1 分を記録する", async () => {
+    const { useCase, histories, states } = setUp();
+
+    await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1);
+
+    expect(histories.DB[0].reviewOutcome?.learningStepMinutes).toBe(1);
+    expect((await states.findByUidAndQid(UID, "q1"))?.nextReviewAt).toEqual(
+      new Date(NOON_JST.getTime() + MINUTE),
+    );
+  });
+
+  it("再表示を 10 分に設定した利用者の不正解は、10 分後が期限になり、履歴に 10 分を記録する", async () => {
+    const { useCase, histories, states, preferences } = setUp();
+    await preferences.save(
+      UserPreference.default(UID).change({ learningStepMinutes: 10 }),
+    );
+
+    const result = await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1);
+
+    const tenMinutesLater = new Date(NOON_JST.getTime() + 10 * MINUTE);
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        outcome: { review: { nextReviewAt: tenMinutesLater.toISOString() } },
+      },
+    });
+    expect(histories.DB[0].reviewOutcome?.learningStepMinutes).toBe(10);
+    expect((await states.findByUidAndQid(UID, "q1"))?.nextReviewAt).toEqual(
+      tenMinutesLater,
+    );
+  });
+
+  it("ほかの利用者の設定は使わない", async () => {
+    const { useCase, histories, preferences } = setUp();
+    await preferences.save(
+      UserPreference.default("other").change({ learningStepMinutes: 10 }),
+    );
+
+    await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1);
+
+    expect(histories.DB[0].reviewOutcome?.learningStepMinutes).toBe(1);
+  });
+
   it("2^53 を超える履歴 ID も、応答と成長イベントへ正確に渡る", async () => {
     const { useCase, histories, growthEvents } = setUp();
     histories.nextId = 9007199254740993n;
@@ -291,6 +347,7 @@ describe("PracticeUseCase.addPractice", () => {
       UserQuizState.create(UID, "q1"),
       1,
       NOON_JST,
+      new LearningStepMinutes(1),
     );
     await states.findOrCreateForUpdate(UID, "q1");
     await states.save(answered);
@@ -378,6 +435,21 @@ describe("PracticeUseCase.addPractice とスマート復習", () => {
     const item = await itemOf(sessions, started.id, "q1");
     expect(item).toMatchObject({ lastAnsweredAt: NOON_JST, completedAt: null });
     expect(item?.retryDueAt).toEqual(new Date(NOON_JST.getTime() + MINUTE));
+  });
+
+  it("再表示を 10 分に設定していれば、項目の解き直しは 10 分後になる", async () => {
+    const { useCase, sessions, preferences } = setUp();
+    await preferences.save(
+      UserPreference.default(UID).change({ learningStepMinutes: 10 }),
+    );
+    const started = await startSession(sessions);
+
+    await useCase.addPractice(UID, "q1", 0, 5, ATTEMPT_1, started.q1);
+
+    const item = await itemOf(sessions, started.id, "q1");
+    expect(item?.retryDueAt).toEqual(
+      new Date(NOON_JST.getTime() + 10 * MINUTE),
+    );
   });
 
   it("最後の項目に正解すると、復習セッションを閉じる", async () => {

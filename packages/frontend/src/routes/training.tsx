@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 import { DatePicker } from "@mantine/dates";
 import { modals } from "@mantine/modals";
-import { IconHistory } from "@tabler/icons-react";
+import { IconHistory, IconSettings } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import dayjs from "dayjs";
@@ -54,6 +54,26 @@ function RouteComponent() {
   return (
     <Grid>
       <Grid.Col span={12}>
+        <Group justify="flex-end">
+          <Button
+            variant="light"
+            color="gray"
+            radius="md"
+            leftSection={<IconSettings size={18} />}
+            onClick={() =>
+              modals.openContextModal({
+                modal: "practiceSetting",
+                title: "演習の設定",
+                innerProps: {},
+              })
+            }
+          >
+            演習の設定
+          </Button>
+        </Group>
+      </Grid.Col>
+
+      <Grid.Col span={12}>
         <Stack>
           <ContinueTrainingCard />
         </Stack>
@@ -89,17 +109,17 @@ function RouteComponent() {
                   wrap="nowrap"
                   onClick={() =>
                     modals.openContextModal({
-                      modal: "practiceSetting",
-                      title: "演習の設定",
+                      modal: "practiceStart",
+                      title: "演習を始める",
                       innerProps: {
-                        onTrain: (judgements) => {
+                        onTrain: (judgements, maxView) => {
                           const seed = Math.floor(Math.random() * 100000);
                           navigate({
                             to: "/practice",
                             search: () => ({
                               page: 1,
                               seed,
-                              maxView: 100,
+                              maxView,
                               wids: workbook.wid,
                               judgements: judgements,
                               isTransfer: true,
@@ -222,18 +242,18 @@ function RouteComponent() {
               onClick={() => {
                 const d = convertDates(dates);
                 modals.openContextModal({
-                  modal: "practiceSetting",
-                  title: "演習の設定",
+                  modal: "practiceStart",
+                  title: "演習を始める",
                   innerProps: {
                     isContainNA: false,
-                    onTrain: (judgements) => {
+                    onTrain: (judgements, maxView) => {
                       const seed = Math.floor(Math.random() * 100000);
                       navigate({
                         to: "/practice",
                         search: () => ({
                           page: 1,
                           seed,
-                          maxView: 100,
+                          maxView,
                           since: d[0],
                           until: d[1],
                           judgements: judgements,
