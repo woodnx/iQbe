@@ -206,6 +206,7 @@ model quizzes {
   quiz_visible_users quiz_visible_users[]
   user_quiz_states   user_quiz_states[]
   review_session_items review_session_items[]
+  quiz_images        quiz_images[]
   tagging            tagging[]
   categories         categories?          @relation(fields: [category_id], references: [id])
   sub_categories     sub_categories?      @relation(fields: [sub_category_id], references: [id])
@@ -214,6 +215,26 @@ model quizzes {
   @@fulltext([que])
   @@fulltext([ans])
   @@fulltext([que, ans])
+}
+
+// クイズに添付する画像。ファイル本体は配信されないディレクトリに置き、作成者だけが API で取得できる。
+model quiz_images {
+  id        BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  // 外部に見せる ID（UUID）。連番の id を URL に出さない。
+  image_id  String   @unique @db.VarChar(64)
+  quiz_id   BigInt   @db.UnsignedBigInt
+  // 画像を表示する場所。現在は "answer"（答え）のみ。
+  role      String   @db.VarChar(16)
+  // 同じ role の中での表示順。並べ替えで入れ替えやすいよう unique にはしない。
+  position  Int      @db.UnsignedInt
+  // ストレージ上のファイル名。サーバーが生成する。
+  file_name String   @db.VarChar(128)
+  // ファイルの先頭バイトから判定した形式。
+  mime_type String   @db.VarChar(64)
+  created   DateTime @db.DateTime(0)
+  quizzes   quizzes  @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([quiz_id, role, position])
 }
 
 model quizzes_categories {

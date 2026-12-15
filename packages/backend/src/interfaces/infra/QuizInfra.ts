@@ -399,6 +399,15 @@ export default class QuizInfra implements IQuizRepository, IQuizQueryService {
           : Promise.resolve([]),
       ]);
 
+    // 答えの画像を表示順に一括取得
+    const allAnswerImages = await client
+      .selectFrom("quiz_images")
+      .select(["quiz_id", "image_id"])
+      .where("quiz_id", "in", quizIds)
+      .where("role", "=", "answer")
+      .orderBy("position")
+      .orderBy("id")
+      .execute();
     const categories = await this.categoryInfra.findChainsByIds(categoryIds);
     const groupByQuiz = <T extends { quiz_id: number }>(rows: T[]) => {
       const grouped = new Map<number, T[]>();
@@ -411,6 +420,7 @@ export default class QuizInfra implements IQuizRepository, IQuizQueryService {
     };
     const tagsByQuiz = groupByQuiz(allTags);
     const mylistsByQuiz = groupByQuiz(allMylists);
+    const answerImagesByQuiz = groupByQuiz(allAnswerImages);
     const favoriteIds = new Set(allFavorites.map((row) => row.quiz_id));
     const restrictedIds = new Set(allVisibleUsers.map((row) => row.quiz_id));
     const mylistStatsM = new Map(
@@ -475,6 +485,9 @@ export default class QuizInfra implements IQuizRepository, IQuizQueryService {
           };
         }),
         judgement: q.judgement ?? undefined,
+        answerImages: (answerImagesByQuiz.get(q.id) ?? []).map((image) => ({
+          imageId: image.image_id,
+        })),
         category:
           q.categoryId == null ? [] : (categories.get(q.categoryId) ?? []),
       };
