@@ -500,15 +500,30 @@ export default class QuizInfra implements IQuizRepository, IQuizQueryService {
   }
 
   async findByQid(qid: string): Promise<Quiz | null> {
+    const quiz = await this.selectQuizzes()
+      .where("quizzes.qid", "=", qid)
+      .executeTakeFirst();
+
+    return quiz ? this.toQuiz(quiz) : null;
+  }
+
+  async findManyByWid(wid: string): Promise<Quiz[]> {
+    const quizzes = await this.selectQuizzes()
+      .where("workbooks.wid", "=", wid)
+      .execute();
+
+    return quizzes.map((quiz) => this.toQuiz(quiz));
+  }
+
+  // findByQid と findManyByWid で共通の、Quiz を組み立てるための SELECT
+  private selectQuizzes() {
     const client = this.clientManager.getClient();
 
-    const quiz = await client
+    return client
       .selectFrom("quizzes")
       .leftJoin("workbooks", "quizzes.workbook_id", "workbooks.id")
-      .leftJoin("levels", "workbooks.level_id", "levels.id")
       .innerJoin("users", "users.id", "quizzes.creator_id")
       .select([
-        "quizzes.id as quizId",
         "quizzes.qid as qid",
         "quizzes.que as question",
         "quizzes.ans as answer",
@@ -516,27 +531,30 @@ export default class QuizInfra implements IQuizRepository, IQuizQueryService {
         "workbooks.wid as wid",
         "users.uid as creatorUid",
         "quizzes.category_id as categoryId",
-        "quizzes.sub_category_id as subCategoryId",
         "quizzes.total_crct_ans as right",
         sql<number>`total_crct_ans + total_through_ans + total_wrng_ans`.as(
           "total",
         ),
-      ])
-      .where("quizzes.qid", "=", qid)
-      .executeTakeFirst();
+      ]);
+  }
 
-    if (!quiz) return null;
-
+  private toQuiz(
+    row: Awaited<
+      ReturnType<
+        ReturnType<QuizInfra["selectQuizzes"]>["executeTakeFirstOrThrow"]
+      >
+    >,
+  ): Quiz {
     return Quiz.reconstruct(
-      quiz.qid,
-      quiz.question,
-      quiz.answer,
-      quiz.total,
-      quiz.right || 0,
-      quiz.creatorUid,
-      quiz.wid,
-      quiz.anotherAnswer,
-      quiz.categoryId,
+      row.qid,
+      row.question,
+      row.answer,
+      row.total,
+      row.right || 0,
+      row.creatorUid,
+      row.wid,
+      row.anotherAnswer,
+      row.categoryId,
     );
   }
 
