@@ -18,6 +18,7 @@ import {
   Text,
 } from "@mantine/core";
 import { IconPencil } from "@tabler/icons-react";
+import { PAGE_BACKGROUND_COLOR } from "../pageBackground";
 
 type Mylist = ApiMylist;
 type Workbook = ApiWorkbook;
@@ -110,8 +111,12 @@ export function PracticeQuizInfo({
         {workbook ? <QuizWorkbookBadge workbook={workbook} /> : null}
       </Group>
       {!visible ? (
-        // 答えを隠す板は、ページの背景（index.html の body の背景色）と同じ色にして目立たせない。
-        <Overlay backgroundOpacity={1} color="#F2F3F4" zIndex={100} />
+        // 答えを隠す板は、ページの背景と同じ色にして目立たせない。
+        <Overlay
+          backgroundOpacity={1}
+          color={PAGE_BACKGROUND_COLOR}
+          zIndex={100}
+        />
       ) : null}
     </Box>
   );

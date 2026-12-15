@@ -34,12 +34,14 @@ vi.mock("@mantine/core", () => {
   return {
     Affix: Container,
     Alert: Container,
+    Box: Container,
     Paper: Container,
     Group: Container,
     Loader: Container,
     Text: Container,
     Card: Container,
     Center: Container,
+    Container,
     Modal: Container,
     Space: Container,
     Stack: Container,
@@ -49,6 +51,7 @@ vi.mock("@mantine/core", () => {
 });
 vi.mock("@mantine/hooks", () => ({
   useDisclosure: () => [true, { open: vi.fn(), close: vi.fn() }],
+  useElementSize: () => ({ ref: { current: null }, width: 0, height: 0 }),
 }));
 vi.mock("@mantine/modals", () => ({
   modals: { openContextModal: mocks.openFilter },
