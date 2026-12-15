@@ -35,6 +35,7 @@ vi.mock("@mantine/core", () => {
     Affix: Container,
     Alert: Container,
     Box: Container,
+    alpha: (color: string) => color,
     Paper: Container,
     Group: Container,
     Loader: Container,

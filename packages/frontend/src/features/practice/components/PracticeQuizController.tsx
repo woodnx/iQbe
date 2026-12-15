@@ -4,7 +4,15 @@ import {
   openQuizEditModal,
 } from "@/features/quiz/openQuizEditModal";
 import type { Quiz as ApiQuiz } from "@/utils/api-types";
-import { Box, BoxProps, Button, Center, Container, Group } from "@mantine/core";
+import {
+  alpha,
+  Box,
+  BoxProps,
+  Button,
+  Center,
+  Container,
+  Group,
+} from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import {
   IconChevronsRight,
@@ -125,9 +133,16 @@ export function PracticeQuizController({
         left="var(--app-shell-navbar-offset, 0rem)"
         right={0}
         bottom="var(--app-shell-footer-offset, 0rem)"
-        bg={PAGE_BACKGROUND_COLOR}
+        // 背景を半透明にして、帯の下を通る問題文や画像をぼかして見せる。
+        // 不透明だと後ろが見えないので、ブラーをかけても見た目が変わらない
+        bg={alpha(PAGE_BACKGROUND_COLOR, 0.7)}
         px="md"
-        style={{ zIndex: 1 }}
+        style={{
+          zIndex: 1,
+          backdropFilter: "blur(6px)",
+          // 古い iPhone の Safari は接頭辞の付いた指定しか認識しない
+          WebkitBackdropFilter: "blur(6px)",
+        }}
       >
         <Container size="md" px={0} py={controlSize.gap}>
           <Group justify="center" grow {...others}>

@@ -114,6 +114,10 @@ it("判定ボタンを、問題文と答えの枠の外で、常に画面下に�
   // 画面下（スマホではナビゲーションの上）に固定し、左右はナビゲーションを除いた本文にそろえる
   expect(html).toContain("bottom:var(--app-shell-footer-offset, 0rem)");
   expect(html).toContain("left:var(--app-shell-navbar-offset, 0rem)");
+  // 後ろの内容をぼかして見せる（背景は半透明）
+  expect(html).toContain("rgba(242, 243, 244, 0.7)");
+  expect(html).toContain("backdrop-filter:blur(6px)");
+  expect(html).toContain("-webkit-backdrop-filter:blur(6px)");
   expect(fixed).toBeGreaterThan(isolated);
   // 〇・スルー・✕ の 3 つ（早押しボタンはこのテストでは描画しない）
   expect(html.slice(fixed).match(/<button/g)).toHaveLength(3);
