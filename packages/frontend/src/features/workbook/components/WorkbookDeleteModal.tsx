@@ -8,6 +8,8 @@ import type { Workbook as ApiWorkbook } from "@/utils/api-types";
 import { readResponse, rpc } from "@/utils/client";
 import {
   ALL_WORKBOOKS_QUERY_KEY,
+  QUIZ_SIZES_QUERY_KEY,
+  QUIZZES_QUERY_KEY,
   QuerySnapshot,
   restoreQuerySnapshot,
   takeQuerySnapshot,
@@ -76,6 +78,9 @@ const WorkbookDeleteModal = ({
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: WORKBOOKS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ALL_WORKBOOKS_QUERY_KEY });
+      // 問題集と一緒にクイズも消えるので、クイズ一覧と問題数も取り直す
+      queryClient.invalidateQueries({ queryKey: QUIZZES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: QUIZ_SIZES_QUERY_KEY });
     },
   });
   const icon = <IconTrash />;
