@@ -112,6 +112,9 @@ const WorkbookDeleteModal = ({
     <>
       <Text>問題集を削除しますか？</Text>
       <Text c="red" size="sm">
+        ※問題集に含まれるクイズと、その解答履歴も削除されます。
+      </Text>
+      <Text c="red" size="sm">
         ※この変更は元に戻せません。
       </Text>
       <Group justify="space-between" mt="sm">
