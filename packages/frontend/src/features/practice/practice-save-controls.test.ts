@@ -71,6 +71,8 @@ beforeEach(() => {
   mocks.buttons = [];
   mocks.mobile = false;
   mocks.openFilter.mockClear();
+  // 演習の編集ボタンが作成者の判定に使う
+  vi.stubGlobal("localStorage", { getItem: () => null });
 });
 
 it("shows a retry action after a failure, and no retry while saving", () => {

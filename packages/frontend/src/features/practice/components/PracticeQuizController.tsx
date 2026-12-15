@@ -1,3 +1,7 @@
+import {
+  isOwnQuiz,
+  openQuizEditModal,
+} from "@/features/quiz/openQuizEditModal";
 import type { Quiz as ApiQuiz } from "@/utils/api-types";
 import { BoxProps, Button, Center, Group } from "@mantine/core";
 import {
@@ -90,6 +94,7 @@ export function PracticeQuizController({
         isFavorite={quiz.isFavorite}
         registeredMylist={quiz?.registerdMylist || []}
         visible={quizScene == "judging"}
+        onEdit={isOwnQuiz(quiz) ? () => openQuizEditModal(quiz) : undefined}
       />
       <Group justify="center" grow {...others}>
         <Button
