@@ -90,6 +90,7 @@ export function PracticeQuizController({
         qid={quiz.qid}
         answer={quiz.answer}
         anotherAnswer={quiz.anotherAnswer || undefined}
+        answerImages={quiz.answerImages ?? undefined}
         workbook={quiz.workbook || undefined}
         isFavorite={quiz.isFavorite}
         registeredMylist={quiz?.registerdMylist || []}

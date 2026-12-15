@@ -7,7 +7,10 @@ import { PracticeQuizController } from "./components/PracticeQuizController";
 
 const mocks = vi.hoisted(() => ({
   openContextModal: vi.fn(),
-  infoProps: [] as Array<{ onEdit?: () => void }>,
+  infoProps: [] as Array<{
+    onEdit?: () => void;
+    answerImages?: { imageId: string }[];
+  }>,
 }));
 vi.mock("@mantine/modals", () => ({
   modals: { openContextModal: mocks.openContextModal },
@@ -80,4 +83,16 @@ it("他の人が作ったクイズには編集ボタンを出さない", () => {
   renderController({ ...quiz, creatorId: "other" });
 
   expect(mocks.infoProps[0].onEdit).toBeUndefined();
+});
+
+it("クイズの答えの画像を、表示順のまま答え欄に渡す", () => {
+  renderController({
+    ...quiz,
+    answerImages: [{ imageId: "a" }, { imageId: "b" }],
+  });
+
+  expect(mocks.infoProps[0].answerImages).toEqual([
+    { imageId: "a" },
+    { imageId: "b" },
+  ]);
 });
