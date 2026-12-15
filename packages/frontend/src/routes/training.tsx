@@ -201,6 +201,7 @@ function RouteComponent() {
                     size={6}
                     color="red"
                     offset={-2}
+                    zIndex={1}
                     disabled={!disabled}
                   >
                     <div>{date.date()}</div>
