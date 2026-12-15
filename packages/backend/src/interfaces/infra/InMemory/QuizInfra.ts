@@ -14,6 +14,10 @@ export class InMemoryQuizInfra implements IQuizRepository {
     return quiz ? quiz[1] : null;
   }
 
+  async findManyByWid(wid: string): Promise<Quiz[]> {
+    return Object.values(this.DB).filter((quiz) => quiz.wid === wid);
+  }
+
   async save(quiz: Quiz) {
     this.DB[quiz.qid] = quiz;
   }

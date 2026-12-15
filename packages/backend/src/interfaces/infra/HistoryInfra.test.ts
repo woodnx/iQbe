@@ -136,6 +136,7 @@ describe("HistoryInfra history ids beyond Number.MAX_SAFE_INTEGER", () => {
     const row = {
       history_id_text: "9007199254740993",
       client_attempt_id: "c382ab80-f895-42a7-9c36-1bba967ef26f",
+      review_session_item_id_text: null,
       qid: "q1",
       uid: "owner",
       judgement: 1,

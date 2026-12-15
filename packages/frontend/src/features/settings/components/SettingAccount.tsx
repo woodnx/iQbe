@@ -1,12 +1,17 @@
-import { Button, Center } from "@mantine/core";
+import { Button, Center, Divider, Stack } from "@mantine/core";
 import { logoutUser } from "@/plugins/auth";
+import SettingPreferences from "./SettingPreferences";
 
 export default function SettingAccount() {
   return (
-    <Center my="md">
-      <Button radius="xl" onClick={() => logoutUser()}>
-        ログアウト
-      </Button>
-    </Center>
+    <Stack my="md">
+      <SettingPreferences />
+      <Divider />
+      <Center>
+        <Button radius="xl" onClick={() => logoutUser()}>
+          ログアウト
+        </Button>
+      </Center>
+    </Stack>
   );
 }

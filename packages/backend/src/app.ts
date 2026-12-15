@@ -20,10 +20,12 @@ import levels from "./routes/levels.js";
 import like from "./routes/like.js";
 import mylists from "./routes/mylists.js";
 import practice from "./routes/practice.js";
+import preferences from "./routes/preferences.js";
 import quizzes from "./routes/quizzes.js";
 import register from "./routes/register.js";
 import request_reset_password from "./routes/request-reset-password.js";
 import reset_password from "./routes/reset-password.js";
+import smart_reviews from "./routes/smart-reviews.js";
 import tags from "./routes/tags.js";
 import unlike from "./routes/unlike.js";
 import unregister from "./routes/unregister.js";
@@ -83,10 +85,12 @@ export function createApp(
     .route("/api/like", like)
     .route("/api/mylists", mylists)
     .route("/api/practice", practice)
+    .route("/api/preferences", preferences)
     .route("/api/quizzes", quizzes)
     .route("/api/register", register)
     .route("/api/request-reset-password", request_reset_password)
     .route("/api/reset-password", reset_password)
+    .route("/api/smart-reviews", smart_reviews)
     .route("/api/tags", tags)
     .route("/api/unlike", unlike)
     .route("/api/unregister", unregister)

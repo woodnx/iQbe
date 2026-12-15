@@ -31,6 +31,8 @@ export type ReviewOutcome = Readonly<{
   reviewState: QuizLearningState;
   nextReviewAt: Date;
   reviewSettingsVersion: number;
+  /** 計算に使った、間違えた問題を再び出すまでの分数。個人設定を導入する前の解答は null。 */
+  learningStepMinutes: number | null;
 }>;
 
 export default class History {
@@ -45,6 +47,8 @@ export default class History {
     private _mode: PracticeMode | null = null,
     private _studyDayPlacement: StudyDayPlacement | null = null,
     private _reviewOutcome: ReviewOutcome | null = null,
+    /** スマート復習の項目への解答なら、その項目。他モードと FSRS 接続前の履歴は null。 */
+    private _reviewSessionItemId: bigint | null = null,
   ) {}
 
   get qid(): string {
@@ -87,6 +91,15 @@ export default class History {
     return this._reviewOutcome;
   }
 
+  get reviewSessionItemId(): bigint | null {
+    return this._reviewSessionItemId;
+  }
+
+  /** 過去の解答を再生するときに使う、当時の学習ステップの分数。記録が無い解答は null。 */
+  get learningStepMinutes(): number | null {
+    return this._reviewOutcome?.learningStepMinutes ?? null;
+  }
+
   hasSameAnswer(other: History): boolean {
     // FSRS 接続前の履歴はモードが不明（null）なので、モードは両方が分かるときだけ比べる。
     const hasSameMode =
@@ -96,7 +109,9 @@ export default class History {
       this.qid === other.qid &&
       this.judgement === other.judgement &&
       this.pressedWordPosition === other.pressedWordPosition &&
-      hasSameMode
+      hasSameMode &&
+      // 同じ clientAttemptId で別の項目への解答が届くのは画面の不具合なので、別の解答とする。
+      this.reviewSessionItemId === other.reviewSessionItemId
     );
   }
 }

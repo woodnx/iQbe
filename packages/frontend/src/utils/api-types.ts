@@ -16,3 +16,11 @@ export type QuizQuery = NonNullable<
   InferRequestType<typeof rpc.api.quizzes.$get>["query"]
 >;
 export type QuizInput = InferRequestType<typeof rpc.api.quizzes.$post>["json"];
+export type SmartReview = InferResponseType<
+  (typeof rpc.api)["smart-reviews"]["current"]["$get"],
+  200
+>;
+export type SmartReviewItem = NonNullable<
+  SmartReview["session"]
+>["items"][number];
+export type TodayReview = SmartReview["today"];

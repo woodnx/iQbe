@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/practice";
+import { QUIZZES_QUERY_KEY } from "@/utils/queryCache";
 
 const mocks = vi.hoisted(() => ({
   search: {} as {
@@ -161,6 +162,31 @@ describe("practice data loading", () => {
       );
     },
   );
+  it("演習が始まった後は、クイズを編集して一覧が無効化されても取り直さず、セッションも作り直さない", async () => {
+    mocks.search = { isTransfer: true, keyword: "test" };
+    renderRoute();
+    await vi.waitFor(() =>
+      expect(
+        client.getQueryData([
+          "get",
+          "/quizzes",
+          { params: { query: mocks.search } },
+        ]),
+      ).toEqual([{ qid: "q1" }]),
+    );
+    await renderLoadedRoute();
+    // 編集でクイズが絞り込み条件から外れた状態を再現する
+    mocks.getQuizzes.mockImplementation(async () => Response.json([]));
+
+    await client.invalidateQueries({ queryKey: QUIZZES_QUERY_KEY });
+    renderRoute();
+
+    expect(mocks.getQuizzes).toHaveBeenCalledTimes(1);
+    expect(mocks.addSession).toHaveBeenCalledTimes(1);
+    expect(mocks.scene).toHaveBeenLastCalledWith(
+      expect.objectContaining({ resumeId: 42, quizzes: [{ qid: "q1" }] }),
+    );
+  });
   it("waits for filtering on an ordinary visit", () => {
     mocks.search = { isTransfer: false };
     renderRoute();

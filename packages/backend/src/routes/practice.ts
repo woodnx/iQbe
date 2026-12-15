@@ -11,6 +11,8 @@ import HistoryInfra from "@/interfaces/infra/HistoryInfra.js";
 import KyselyClientManager from "@/interfaces/infra/kysely/KyselyClientManager.js";
 import KyselyTransactionManager from "@/interfaces/infra/kysely/KyselyTransactionManager.js";
 import QuizInfra from "@/interfaces/infra/QuizInfra.js";
+import ReviewSessionInfra from "@/interfaces/infra/ReviewSessionInfra.js";
+import UserPreferenceInfra from "@/interfaces/infra/UserPreferenceInfra.js";
 import UserQuizStateInfra from "@/interfaces/infra/UserQuizStateInfra.js";
 
 // トランザクションを共有するため、全リポジトリに同じ clientManager を渡す。
@@ -22,6 +24,8 @@ const practiceUseCase = new PracticeUseCase(
   new UserQuizStateInfra(kyselyClientManager),
   new GrowthEventInfra(kyselyClientManager),
   createReviewService(),
+  new ReviewSessionInfra(kyselyClientManager),
+  new UserPreferenceInfra(kyselyClientManager),
 );
 const practiceController = new PracticeController(practiceUseCase);
 

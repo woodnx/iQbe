@@ -124,7 +124,9 @@ export default function WorkbookCreateModalButton({}: Props) {
       <Modal
         centered
         title="問題集の新規作成"
-        zIndex={100}
+        // クイズの編集モーダル（200）の上に重ねて開くため、それより大きくする。
+        // フォーム内の DateInput のカレンダー（Popover の既定値 300）よりは小さくしておく
+        zIndex={250}
         opened={creating}
         onClose={create.close}
       >

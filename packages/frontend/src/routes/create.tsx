@@ -1,5 +1,12 @@
 import CsvFileImporter from "@/features/create/components/CsvFileImporter";
+import { LocalImagePreview } from "@/features/quiz/components/LocalImagePreview";
+import { QuizAnswerImagesEditor } from "@/features/quiz/components/QuizAnswerImagesEditor";
 import QuizEditForm from "@/features/quiz/components/QuizEditForm";
+import {
+  QUIZ_IMAGE_THUMBNAIL_SIZE,
+  acceptQuizImageFiles,
+  uploadAnswerImages,
+} from "@/features/quiz/quizImages";
 import type { QuizInput as ApiQuizInput } from "@/utils/api-types";
 import { readResponse, rpc } from "@/utils/client";
 import {
@@ -14,9 +21,10 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { InferRequestType } from "hono/client";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 type QuizEditSubmitValues = ApiQuizInput;
+type CreateQuizInput = InferRequestType<typeof rpc.api.quizzes.$post>;
 
 export interface Element {
   question: string;
@@ -35,10 +43,34 @@ export const Route = createFileRoute("/create")({
 function RouteComponent() {
   const queryClient = useQueryClient();
   const previousQuizSizesRef = useRef<QuerySnapshot<{ size: number }>>([]);
+  // まだ送っていない答えの画像。クイズを作ってから、返ってきた qid に送る
+  const [pendingImages, setPendingImages] = useState<
+    { id: string; file: File }[]
+  >([]);
+  const nextImageId = useRef(0);
   const { mutate } = useMutation({
     mutationKey: ["post", "/quizzes"],
-    mutationFn: (input: InferRequestType<typeof rpc.api.quizzes.$post>) =>
-      rpc.api.quizzes.$post(input).then(readResponse),
+    // 画像の送信もここで行う。mutate() に渡すコールバックは画面を離れると呼ばれない
+    // ことがあるが、ここなら作成直後に別の画面へ移っても送り終える。
+    mutationFn: async ({
+      input,
+      images,
+    }: {
+      input: CreateQuizInput;
+      images: File[];
+    }) => {
+      const { qid } = await rpc.api.quizzes.$post(input).then(readResponse);
+      const imageProblems: string[] = [];
+      await uploadAnswerImages(images, 0, {
+        upload: (file) =>
+          rpc.api.quizzes[":qid"].images
+            .$post({ param: { qid }, form: { role: "answer", file } })
+            .then(readResponse),
+        onAdded: () => {},
+        onProblem: (message) => imageProblems.push(message),
+      });
+      return { qid, imageProblems };
+    },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: QUIZ_SIZES_QUERY_KEY });
 
@@ -54,7 +86,17 @@ function RouteComponent() {
         );
       });
     },
-    onSuccess: () => {
+    onSuccess: ({ imageProblems }) => {
+      if (imageProblems.length > 0) {
+        // クイズはできているので、画像だけ編集から追加し直してもらう
+        notifications.show({
+          title:
+            "新しいクイズを追加しましたが、画像の一部を追加できませんでした",
+          message: `${imageProblems.join("、")}。編集から追加し直してください`,
+          color: "yellow",
+        });
+        return;
+      }
       notifications.show({
         title: "新しいクイズを追加しました",
         message: "",
@@ -77,19 +119,42 @@ function RouteComponent() {
   const submit = ({
     question,
     answer,
+    anotherAnswer,
     category,
     tags,
     wid,
   }: QuizEditSubmitValues) => {
     mutate({
-      json: {
-        question,
-        answer,
-        category,
-        tags,
-        wid,
+      input: {
+        json: {
+          question,
+          answer,
+          anotherAnswer,
+          category,
+          tags,
+          wid,
+        },
       },
+      images: pendingImages.map((image) => image.file),
     });
+    // フォームの入力と同じく、次のクイズのために空にする
+    setPendingImages([]);
+  };
+
+  const addPendingImages = (files: File[]) => {
+    const { accepted, problems } = acceptQuizImageFiles(
+      files,
+      pendingImages.length,
+    );
+    for (const problem of problems)
+      notifications.show({ title: problem, message: "", color: "red" });
+    setPendingImages((images) => [
+      ...images,
+      ...accepted.map((file) => ({
+        id: String(nextImageId.current++),
+        file,
+      })),
+    ]);
   };
 
   return (
@@ -108,6 +173,29 @@ function RouteComponent() {
             p="md"
             radius="lg"
             onSubmit={submit}
+            answerImagesEditor={
+              <QuizAnswerImagesEditor
+                items={pendingImages.map((image, index) => ({
+                  id: image.id,
+                  thumbnail: (
+                    <LocalImagePreview
+                      file={image.file}
+                      alt={`答えの画像 ${index + 1}`}
+                      w={QUIZ_IMAGE_THUMBNAIL_SIZE}
+                      h={QUIZ_IMAGE_THUMBNAIL_SIZE}
+                      fit="cover"
+                    />
+                  ),
+                }))}
+                description="クイズを追加すると一緒に保存されます"
+                onAdd={addPendingImages}
+                onDelete={(id) =>
+                  setPendingImages((images) =>
+                    images.filter((image) => image.id !== id),
+                  )
+                }
+              />
+            }
           />
         </Tabs.Panel>
         <Tabs.Panel value="file" pt="xs">

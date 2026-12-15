@@ -24,6 +24,8 @@ export default interface IReviewAlgorithm {
     judgement: ReviewJudgement,
     reviewedAt: Date,
     desiredRetention: number,
+    /** 間違えた問題を再び出すまでの分数。学習中・再学習中の段は 1 つで、その間隔に使う。 */
+    learningStepMinutes: number,
   ): ScheduledReview;
   retrievability(snapshot: ReviewSnapshot, at: Date): number;
 }

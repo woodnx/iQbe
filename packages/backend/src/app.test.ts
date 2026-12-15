@@ -29,9 +29,11 @@ let temporary: string;
 beforeAll(async () => {
   process.env.DATABASE_URL ||= "mysql://test:test@127.0.0.1:3306/test";
   process.env.JWT_SECRET_KEY = "http-regression-test-secret";
+  temporary = await fs.mkdtemp(path.join(os.tmpdir(), "iqbe-hono-"));
+  // ルートの組み立て時に読まれるため、app.js を読み込む前に設定する。
+  process.env.QUIZ_IMAGE_DIR = path.join(temporary, "quiz-images");
   ({ createApp } = await import("./app.js"));
   ({ db } = await import("./database.js"));
-  temporary = await fs.mkdtemp(path.join(os.tmpdir(), "iqbe-hono-"));
   await fs.mkdir(path.join(temporary, "web"));
   await fs.mkdir(path.join(temporary, "public"));
   await fs.writeFile(
@@ -215,9 +217,8 @@ describe("validation and Hono RPC", () => {
     ).toBe(400);
   });
   it("converts named judgements and ISO dates for list and count filters", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findMany")
       .mockResolvedValue([]);
@@ -259,9 +260,8 @@ describe("validation and Hono RPC", () => {
     );
   });
   it("accepts ISO dates from the history components for history totals", async () => {
-    const { default: JudgementInfra } = await import(
-      "./interfaces/infra/JudgementInfra.js"
-    );
+    const { default: JudgementInfra } =
+      await import("./interfaces/infra/JudgementInfra.js");
     const { default: Judgement } = await import("./domains/Judgement/index.js");
     const find = vi
       .spyOn(JudgementInfra.prototype, "findByUidAndDate")
@@ -282,9 +282,8 @@ describe("validation and Hono RPC", () => {
     ]);
   });
   it("forwards all count filters including scalar judgement zero", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const count = vi.spyOn(QuizInfra.prototype, "count").mockResolvedValue(1);
     const response = await app.request(
       "/api/quizzes/size?tags=a&categories=2&judgements=0&tagMatchAll=true&crctAnsRatio=0&crctAnsRatio=100",
@@ -302,9 +301,8 @@ describe("validation and Hono RPC", () => {
     );
   });
   it("parses repeated and scalar array queries and false booleans", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findMany")
       .mockResolvedValue([]);
@@ -331,9 +329,8 @@ describe("validation and Hono RPC", () => {
     );
   });
   it("preserves query defaults", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findMany")
       .mockResolvedValue([]);
@@ -349,10 +346,9 @@ describe("validation and Hono RPC", () => {
     );
   });
 
-  it("accepts typed RPC JSON and returns the existing empty creation response", async () => {
-    const { AddQuizUseCase } = await import(
-      "./applications/usecases/Quiz/AddQuizUseCase.js"
-    );
+  it("accepts typed RPC JSON and returns the qid of the created quiz", async () => {
+    const { AddQuizUseCase } =
+      await import("./applications/usecases/Quiz/AddQuizUseCase.js");
     const add = vi
       .spyOn(AddQuizUseCase.prototype, "execute")
       .mockResolvedValue({
@@ -381,7 +377,7 @@ describe("validation and Hono RPC", () => {
       },
     });
     expect(response.status).toBe(201);
-    expect(await response.text()).toBe("");
+    expect(await response.json()).toEqual({ qid: "q" });
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         question: "Question",
@@ -408,9 +404,8 @@ describe("validation and Hono RPC", () => {
 
 describe("quiz lookup by IDs", () => {
   it("accepts typed RPC arrays and returns the existing quiz response shape", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const quizzes = ["second", "first"].map((qid) => ({
       qid,
       question: "Question",
@@ -438,9 +433,8 @@ describe("quiz lookup by IDs", () => {
   });
 
   it("accepts one or 100 IDs and returns an empty array when none are found", async () => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findByQids")
       .mockResolvedValue([]);
@@ -475,9 +469,8 @@ describe("quiz lookup by IDs", () => {
       "uid=another-user",
     ].map((filter) => `qids=q1&${filter}`),
   ])("rejects invalid IDs or mixed search conditions: %s", async (query) => {
-    const { default: QuizInfra } = await import(
-      "./interfaces/infra/QuizInfra.js"
-    );
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
     const find = vi
       .spyOn(QuizInfra.prototype, "findByQids")
       .mockResolvedValue([]);
@@ -585,9 +578,8 @@ describe("file uploads and static delivery", () => {
     },
   );
   it("stores profile uploads with the existing filename and URL", async () => {
-    const { default: UserInfra } = await import(
-      "./interfaces/infra/UserInfra.js"
-    );
+    const { default: UserInfra } =
+      await import("./interfaces/infra/UserInfra.js");
     const { default: User } = await import("./domains/User/index.js");
     const profile = new User(
       user.uid,
@@ -661,11 +653,141 @@ describe("file uploads and static delivery", () => {
   });
 });
 
+describe("quiz images", () => {
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
+  ]);
+
+  // DB の代わりにメモリ上の実装へ委譲し、ファイルは一時ディレクトリに実際に書く。
+  const mockRepositories = async () => {
+    const { default: Quiz } = await import("./domains/Quiz/index.js");
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
+    const { default: QuizImageInfra } =
+      await import("./interfaces/infra/QuizImageInfra.js");
+    const { InMemoryQuizImageInfra } =
+      await import("./interfaces/infra/InMemory/QuizImageInfra.js");
+    const { default: Transactions } =
+      await import("./interfaces/infra/kysely/KyselyTransactionManager.js");
+    const quizzes = {
+      own: Quiz.create("own", "問題", "答え", user.uid),
+      others: Quiz.create("others", "問題", "答え", "someone-else"),
+    };
+    vi.spyOn(QuizInfra.prototype, "findByQid").mockImplementation(
+      async (qid) => quizzes[qid as keyof typeof quizzes] ?? null,
+    );
+    vi.spyOn(Transactions.prototype, "begin").mockImplementation((callback) =>
+      callback(),
+    );
+    const images = new InMemoryQuizImageInfra();
+    for (const method of [
+      "findByQid",
+      "findByImageId",
+      "lockQuiz",
+      "save",
+      "delete",
+    ] as const)
+      vi.spyOn(QuizImageInfra.prototype, method).mockImplementation(
+        // oxlint-disable-next-line typescript/no-explicit-any
+        (...args: any[]) => (images[method] as any)(...args),
+      );
+    return images;
+  };
+  const upload = (
+    qid: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    role = "answer",
+  ) => {
+    const form = new FormData();
+    form.append("role", role);
+    form.append("file", new File([bytes], "photo.png", { type: "image/png" }));
+    return app.request(`/api/quizzes/${qid}/images`, {
+      method: "POST",
+      body: form,
+    });
+  };
+
+  it("uploads, serves only through the API with private headers, and deletes", async () => {
+    const images = await mockRepositories();
+
+    const created = await upload("own", png);
+    expect(created.status).toBe(201);
+    const { imageId } = (await created.json()) as { imageId: string };
+    const [saved] = images.DB;
+    expect(saved.imageId).toBe(imageId);
+    expect(
+      await fs.readFile(path.join(temporary, "quiz-images", saved.fileName)),
+    ).toEqual(Buffer.from(png));
+
+    const served = await app.request(`/api/quizzes/own/images/${imageId}`);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/png");
+    expect(served.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png);
+
+    // 静的配信からは取得できない（SPA の index.html が返る）。
+    for (const url of [
+      `/quiz-images/${saved.fileName}`,
+      `/storage/quiz-images/${saved.fileName}`,
+    ])
+      expect(await (await app.request(url)).text()).toBe("<html>SPA</html>");
+
+    const deleted = await app.request(`/api/quizzes/own/images/${imageId}`, {
+      method: "DELETE",
+    });
+    expect(deleted.status).toBe(204);
+    expect(images.DB).toHaveLength(0);
+    await expect(
+      fs.access(path.join(temporary, "quiz-images", saved.fileName)),
+    ).rejects.toThrow();
+  });
+
+  it("answers 404 for other users' quizzes on every image endpoint", async () => {
+    const images = await mockRepositories();
+    const imageId = crypto.randomUUID();
+
+    expect((await upload("others", png)).status).toBe(404);
+    expect(
+      (await app.request(`/api/quizzes/others/images/${imageId}`)).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request(`/api/quizzes/others/images/${imageId}`, {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(404);
+    expect(images.DB).toHaveLength(0);
+  });
+
+  it("rejects non-images, unknown roles, missing files and malformed image IDs", async () => {
+    await mockRepositories();
+
+    expect(
+      (await upload("own", new TextEncoder().encode("<svg xmlns="))).status,
+    ).toBe(400);
+    expect((await upload("own", png, "question")).status).toBe(400);
+    const empty = new FormData();
+    empty.append("role", "answer");
+    expect(
+      (
+        await app.request("/api/quizzes/own/images", {
+          method: "POST",
+          body: empty,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await app.request("/api/quizzes/own/images/not-a-uuid")).status,
+    ).toBe(400);
+  });
+});
+
 describe("successful API contracts", () => {
   it("preserves workbook CRUD JSON, dates, status codes and authenticated ownership", async () => {
-    const { default: WorkbookInfra } = await import(
-      "./interfaces/infra/WorkbookInfra.js"
-    );
+    const { default: WorkbookInfra } =
+      await import("./interfaces/infra/WorkbookInfra.js");
     const { default: Workbook } = await import("./domains/Workbook/index.js");
     const records = new Map<string, InstanceType<typeof Workbook>>();
     vi.spyOn(WorkbookInfra.prototype, "save").mockImplementation(
@@ -725,9 +847,8 @@ describe("successful API contracts", () => {
     expect(await deleted.json()).toEqual([]);
   });
   it("preserves auth login, signup, re-registration and token response fields", async () => {
-    const { default: AuthUseCase } = await import(
-      "./applications/usecases/AuthUseCase.js"
-    );
+    const { default: AuthUseCase } =
+      await import("./applications/usecases/AuthUseCase.js");
     const userData = {
       uid: user.uid,
       username: user.username,
@@ -771,9 +892,8 @@ describe("successful API contracts", () => {
     ).toEqual({ available: true });
   });
   it("completes category updates with an empty response", async () => {
-    const { UpdateCategoryUseCase } = await import(
-      "./applications/usecases/Category/UpdateCategoryUseCase.js"
-    );
+    const { UpdateCategoryUseCase } =
+      await import("./applications/usecases/Category/UpdateCategoryUseCase.js");
     const update = vi
       .spyOn(UpdateCategoryUseCase.prototype, "execute")
       .mockResolvedValue(undefined);
@@ -791,15 +911,12 @@ describe("successful API contracts", () => {
     });
   });
   it("keeps practice, favorite and mylist registration status codes", async () => {
-    const { default: PracticeUseCase } = await import(
-      "./applications/usecases/PracticeUseCase.js"
-    );
-    const { default: FavoriteUseCase } = await import(
-      "./applications/usecases/FavoriteUseCase.js"
-    );
-    const { default: RegisterUseCase } = await import(
-      "./applications/usecases/RegisterUseCase.js"
-    );
+    const { default: PracticeUseCase } =
+      await import("./applications/usecases/PracticeUseCase.js");
+    const { default: FavoriteUseCase } =
+      await import("./applications/usecases/FavoriteUseCase.js");
+    const { default: RegisterUseCase } =
+      await import("./applications/usecases/RegisterUseCase.js");
     const practiceResult = {
       attemptId: "108",
       qid: "q",
@@ -857,6 +974,7 @@ describe("successful API contracts", () => {
       0,
       0,
       "c382ab80-f895-42a7-9c36-1bba967ef26f",
+      null,
     );
   });
 });
@@ -903,4 +1021,72 @@ describe("practice attempt validation", () => {
       expect(practice).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("user preferences", () => {
+  it("returns the preferences from the use case", async () => {
+    const { default: GetUserPreferenceUseCase } =
+      await import("./applications/usecases/UserPreference/GetUserPreferenceUseCase.js");
+    const data = {
+      thinkingCountdownSeconds: 5,
+      practiceQuizCount: 100,
+      learningStepMinutes: 1,
+    };
+    const get = vi
+      .spyOn(GetUserPreferenceUseCase.prototype, "execute")
+      .mockResolvedValue({ ok: true, data });
+
+    const response = await app.request("/api/preferences");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(data);
+    expect(get).toHaveBeenCalledWith(user.uid);
+  });
+
+  it("passes only the sent preferences to the use case", async () => {
+    const { default: UpdateUserPreferenceUseCase } =
+      await import("./applications/usecases/UserPreference/UpdateUserPreferenceUseCase.js");
+    const data = {
+      thinkingCountdownSeconds: 10,
+      practiceQuizCount: 100,
+      learningStepMinutes: 1,
+    };
+    const update = vi
+      .spyOn(UpdateUserPreferenceUseCase.prototype, "execute")
+      .mockResolvedValue({ ok: true, data });
+
+    const response = await jsonRequest(
+      "/api/preferences",
+      { thinkingCountdownSeconds: 10 },
+      "PATCH",
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(data);
+    expect(update).toHaveBeenCalledWith(user.uid, {
+      thinkingCountdownSeconds: 10,
+    });
+  });
+
+  it.each([
+    ["an empty change", {}],
+    ["seconds below the range", { thinkingCountdownSeconds: 0 }],
+    ["seconds above the range", { thinkingCountdownSeconds: 11 }],
+    ["a quiz count below the range", { practiceQuizCount: 0 }],
+    ["a quiz count above the range", { practiceQuizCount: 101 }],
+    ["minutes below the range", { learningStepMinutes: 0 }],
+    ["minutes above the range", { learningStepMinutes: 61 }],
+    ["a fractional value", { practiceQuizCount: 1.5 }],
+    ["a numeric string", { practiceQuizCount: "20" }],
+    ["an unknown preference", { practiceQuizCount: 20, maxView: 20 }],
+  ])("rejects %s before calling the use case", async (_, body) => {
+    const { default: UpdateUserPreferenceUseCase } =
+      await import("./applications/usecases/UserPreference/UpdateUserPreferenceUseCase.js");
+    const update = vi.spyOn(UpdateUserPreferenceUseCase.prototype, "execute");
+
+    const response = await jsonRequest("/api/preferences", body, "PATCH");
+
+    expect(response.status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
 });

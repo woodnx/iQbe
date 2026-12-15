@@ -48,7 +48,12 @@ function RouteComponent() {
 
       return quizzes;
     },
-    enabled: shouldFetchNormal,
+    // 一度読み込んだら、同じ条件の間は取り直さない。演習中にクイズを編集して絞り込み条件から
+    // 外れると quizIds が変わり、新しいセッションとして最初からやり直しになるため。
+    // 編集内容は編集モーダルなどの楽観的更新でキャッシュに反映される。
+    enabled: (query) => shouldFetchNormal && query.state.data === undefined,
+    // 演習を離れたら捨て、次に始めるときは最新の一覧を取得する
+    gcTime: 0,
   });
   const { data: newSessionId } = useQuery({
     queryKey: ["newPracticeSession", search, quizzes?.map((quiz) => quiz.qid)],

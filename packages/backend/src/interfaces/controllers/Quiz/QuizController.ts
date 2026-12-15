@@ -78,7 +78,7 @@ export default class QuizController {
         throw new ApiError().invalidParams();
       }
 
-      await this.addQuizUseCase.execute({
+      const quiz = await this.addQuizUseCase.execute({
         question,
         answer,
         tagLabels: tags,
@@ -88,7 +88,8 @@ export default class QuizController {
         wid,
       });
 
-      return c.body(null, 201);
+      // 作成直後に画像を追加できるよう、作ったクイズの qid を返す
+      return c.json({ qid: quiz.qid }, 201);
     };
   }
 

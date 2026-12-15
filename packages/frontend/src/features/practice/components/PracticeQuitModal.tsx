@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/contexts/isMobile";
 import {
   ActionIcon,
   BoxProps,
@@ -8,7 +9,6 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconPlayerPauseFilled } from "@tabler/icons-react";
-import { useIsMobile } from "@/contexts/isMobile";
 
 interface Props extends BoxProps {
   onJudge: (judgement: number) => void;
@@ -29,7 +29,7 @@ export default function PracticePauseModal({
 
   const defaultButton = (
     <Button
-      variant="outline"
+      variant="light"
       disabled={disabled}
       onClick={open}
       leftSection={<IconPlayerPauseFilled />}
@@ -45,8 +45,8 @@ export default function PracticePauseModal({
       onClick={open}
       size="lg"
       radius="xl"
-      variant="outline"
       color="dark"
+      variant="light"
     >
       <IconPlayerPauseFilled />
     </ActionIcon>

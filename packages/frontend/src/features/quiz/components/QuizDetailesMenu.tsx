@@ -2,6 +2,10 @@ import type { Quiz as ApiQuiz } from "@/utils/api-types";
 import { ActionIcon, Menu, rem, ScrollArea } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import {
+  isOwnQuiz,
+  openQuizEditModal,
+} from "@/features/quiz/openQuizEditModal";
+import {
   IconDots,
   IconInfoCircle,
   IconPencil,
@@ -15,9 +19,8 @@ interface Props {
 }
 
 export default function ({ quiz }: Props) {
-  const { qid, question, answer, workbook, tags, category, creatorId } = quiz;
-  const uid = localStorage.getItem("uid");
-  const isCreated = creatorId == uid;
+  const { qid } = quiz;
+  const isCreated = isOwnQuiz(quiz);
 
   return (
     <Menu withinPortal position="bottom-end">
@@ -51,22 +54,7 @@ export default function ({ quiz }: Props) {
             leftSection={
               <IconPencil style={{ width: rem(14), height: rem(14) }} />
             }
-            onClick={() =>
-              modals.openContextModal({
-                modal: "quizEdit",
-                title: "クイズを編集",
-                innerProps: {
-                  qid,
-                  question,
-                  answer,
-                  wid: workbook?.wid,
-                  tags: tags?.map((tag) => tag.label),
-                  category: category || undefined,
-                },
-                size: "xl",
-                zIndex: 200,
-              })
-            }
+            onClick={() => openQuizEditModal(quiz)}
           >
             編集
           </Menu.Item>

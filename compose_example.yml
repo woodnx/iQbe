@@ -10,8 +10,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      # クイズの画像の保存先。public の外に置き、ボリュームで永続化する
+      QUIZ_IMAGE_DIR: /iQbe/storage/quiz-images
     volumes:
       - jwt-config:/iQbe/.config
+      - quiz-images:/iQbe/storage/quiz-images
   db:
     image: mysql:9.1
     container_name: iQbe-db
@@ -30,5 +34,6 @@ services:
 
 volumes:
   jwt-config:
+  quiz-images:
   iqbe-data:
     driver: local

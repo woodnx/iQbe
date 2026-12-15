@@ -66,13 +66,20 @@ model histories {
   previous_judgement   Int?               @db.TinyInt
   review_state         QuizLearningState?
   next_review_at       DateTime?          @db.DateTime(0)
-  // 解答確定時に使った FSRS 設定の版。版の値を持つテーブルは設定機能の Issue で作る。
+  // 解答確定時に使った、全員共通の FSRS 設定（目標定着率など）の版。利用者ごとの設定は learning_step_minutes などの列に残す。
   review_settings_version Int?            @db.UnsignedInt
+  // 解答した時点の、間違えた問題を再び出すまでの分数（FSRS の学習ステップ、利用者の個人設定）。
+  // 過去の解答を再生するときに当時の値で計算するために残す。NULL は個人設定を導入する前の解答で、1 分として扱う。
+  learning_step_minutes   Int?            @db.UnsignedInt
+  // スマート復習の対象項目への解答。他モードと FSRS 接続前の履歴は NULL。
+  review_session_item_id BigInt?          @db.UnsignedBigInt
   users             users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "histories_ibfk_1")
   quizzes           quizzes  @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "histories_ibfk_2")
   growth_events     growth_events[]
+  review_session_items review_session_items? @relation(fields: [review_session_item_id], references: [id], onDelete: SetNull, onUpdate: Restrict)
 
   @@unique([user_id, client_attempt_id])
+  @@index([review_session_item_id])
   @@unique([user_id, quiz_id, study_date, daily_attempt_number])
   @@index([user_id, quiz_id, practiced])
   @@index([quiz_id], map: "quiz_id")
@@ -198,6 +205,8 @@ model quizzes {
   mylists_quizzes    mylists_quizzes[]
   quiz_visible_users quiz_visible_users[]
   user_quiz_states   user_quiz_states[]
+  review_session_items review_session_items[]
+  quiz_images        quiz_images[]
   tagging            tagging[]
   categories         categories?          @relation(fields: [category_id], references: [id])
   sub_categories     sub_categories?      @relation(fields: [sub_category_id], references: [id])
@@ -206,6 +215,26 @@ model quizzes {
   @@fulltext([que])
   @@fulltext([ans])
   @@fulltext([que, ans])
+}
+
+// クイズに添付する画像。ファイル本体は配信されないディレクトリに置き、作成者だけが API で取得できる。
+model quiz_images {
+  id        BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  // 外部に見せる ID（UUID）。連番の id を URL に出さない。
+  image_id  String   @unique @db.VarChar(64)
+  quiz_id   BigInt   @db.UnsignedBigInt
+  // 画像を表示する場所。現在は "answer"（答え）のみ。
+  role      String   @db.VarChar(16)
+  // 同じ role の中での表示順。並べ替えで入れ替えやすいよう unique にはしない。
+  position  Int      @db.UnsignedInt
+  // ストレージ上のファイル名。サーバーが生成する。
+  file_name String   @db.VarChar(128)
+  // ファイルの先頭バイトから判定した形式。
+  mime_type String   @db.VarChar(64)
+  created   DateTime @db.DateTime(0)
+  quizzes   quizzes  @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([quiz_id, role, position])
 }
 
 model quizzes_categories {
@@ -320,6 +349,8 @@ model users {
   users_settings        users_settings[] @ignore
   workbooks             workbooks[]
   user_quiz_states       user_quiz_states[]
+  review_sessions        review_sessions[]
+  user_preferences       user_preferences?
 }
 
 enum QuizLearningState {
@@ -410,4 +441,62 @@ model growth_events {
   @@unique([history_id, type])
   @@index([user_id, occurred_at])
   @@index([quiz_id])
+}
+
+/// スマート復習の 1 回の取り組み。開始時点の対象を review_session_items に固定する。
+model review_sessions {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id        BigInt    @db.UnsignedBigInt
+  // 開始日（日本時間）。日付をまたいでも同じ回を続けるため、進行の判定には使わない。
+  study_date     DateTime  @db.Date
+  // 対象の境界（開始日の日本時間翌日 0 時）。復習期限がこれより前の問題を対象にした。
+  due_before     DateTime  @db.DateTime(0)
+  created_at     DateTime  @db.DateTime(0)
+  completed_at   DateTime? @db.DateTime(0)
+  // 進行中は user_id、完了で NULL。UNIQUE により進行中の回を 1 ユーザー 1 つに保つ。
+  active_user_id BigInt?   @unique @db.UnsignedBigInt
+  users          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  
+  review_session_items review_session_items[]
+
+  @@index([user_id, created_at])
+}
+
+/// 復習セッションの対象項目。解き直しの時刻は user_quiz_states.next_review_at を使う。
+model review_session_items {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  session_id       BigInt    @db.UnsignedBigInt
+  // 問題が削除されると NULL。項目を残し、削除済みとして対象外にする。
+  quiz_id          BigInt?   @db.UnsignedBigInt
+  // 初回の出題順（0 始まり）。
+  position         Int       @db.UnsignedInt
+  // 対象に加わった時点の復習期限（開始時、または演習で間違えて足したとき）。
+  due_at           DateTime  @db.DateTime(0)
+  // NULL は未解答。解き直しの時刻は列に持たず、user_quiz_states.next_review_at から読む。
+  last_answered_at DateTime? @db.DateTime(0)
+  // 正解した時刻。一度埋めたら戻さない。
+  completed_at     DateTime? @db.DateTime(0)
+  
+  review_sessions  review_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  quizzes          quizzes?        @relation(fields: [quiz_id], references: [id], onDelete: SetNull, onUpdate: Restrict)
+  histories        histories[]
+
+  @@unique([session_id, position])
+  @@unique([session_id, quiz_id])
+  @@index([quiz_id])
+}
+
+// 利用者ごとの個人設定。1 利用者 1 行で、設定ごとに 1 列を持つ。
+// 行は保存したときに初めて作る。行が無い利用者には、コードの既定値（domains/UserPreference）を使う。
+model user_preferences {
+  user_id                    BigInt   @id @db.UnsignedBigInt
+  // Thinking（押してから答えるまで）のカウントダウン秒数。
+  thinking_countdown_seconds Int      @db.UnsignedInt
+  // 1 回の演習で出題する問題数。
+  practice_quiz_count        Int      @db.UnsignedInt
+  // 間違えた問題を再び出すまでの分数（FSRS の学習ステップ）。
+  learning_step_minutes      Int      @db.UnsignedInt
+  created                    DateTime @db.DateTime(0)
+  modified                   DateTime @db.DateTime(0)
+  users                      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
 }

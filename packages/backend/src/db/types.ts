@@ -57,6 +57,8 @@ export type histories = {
     review_state: QuizLearningState | null;
     next_review_at: Timestamp | null;
     review_settings_version: number | null;
+    learning_step_minutes: number | null;
+    review_session_item_id: number | null;
 };
 export type invite_codes = {
     id: Generated<number>;
@@ -95,6 +97,16 @@ export type profile = {
     user_id: number;
     nickname: string | null;
     photoUrl: string | null;
+};
+export type quiz_images = {
+    id: Generated<number>;
+    image_id: string;
+    quiz_id: number;
+    role: string;
+    position: number;
+    file_name: string;
+    mime_type: string;
+    created: Timestamp;
 };
 export type quiz_reports = {
     quiz_id: number;
@@ -137,6 +149,24 @@ export type refresh_tokens = {
 export type registration_lock = {
     id: number;
 };
+export type review_session_items = {
+    id: Generated<number>;
+    session_id: number;
+    quiz_id: number | null;
+    position: number;
+    due_at: Timestamp;
+    last_answered_at: Timestamp | null;
+    completed_at: Timestamp | null;
+};
+export type review_sessions = {
+    id: Generated<number>;
+    user_id: number;
+    study_date: Timestamp;
+    due_before: Timestamp;
+    created_at: Timestamp;
+    completed_at: Timestamp | null;
+    active_user_id: number | null;
+};
 export type SequelizeMeta = {
     name: string;
 };
@@ -161,6 +191,14 @@ export type test_quizzes = {
     id: Generated<number>;
     original_quiz_id: number;
     test_id: number;
+};
+export type user_preferences = {
+    user_id: number;
+    thinking_countdown_seconds: number;
+    practice_quiz_count: number;
+    learning_step_minutes: number;
+    created: Timestamp;
+    modified: Timestamp;
 };
 export type user_quiz_states = {
     user_id: number;
@@ -204,17 +242,21 @@ export type DB = {
     mylists_quizzes: mylists_quizzes;
     password_reset_tokens: password_reset_tokens;
     profile: profile;
+    quiz_images: quiz_images;
     quiz_reports: quiz_reports;
     quiz_visible_users: quiz_visible_users;
     quizzes: quizzes;
     quizzes_categories: quizzes_categories;
     refresh_tokens: refresh_tokens;
     registration_lock: registration_lock;
+    review_session_items: review_session_items;
+    review_sessions: review_sessions;
     SequelizeMeta: SequelizeMeta;
     sub_categories: sub_categories;
     tagging: tagging;
     tags: tags;
     test_quizzes: test_quizzes;
+    user_preferences: user_preferences;
     user_quiz_states: user_quiz_states;
     users: users;
     workbooks: workbooks;

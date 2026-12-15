@@ -84,6 +84,48 @@ export default class UserQuizStateInfra implements IUserQuizStateRepository {
     );
   }
 
+  async listDueBefore(uid: string, dueBefore: Date) {
+    const rows = await this.clientManageer
+      .getClient()
+      .selectFrom("user_quiz_states")
+      .innerJoin("users", "user_quiz_states.user_id", "users.id")
+      .innerJoin("quizzes", "user_quiz_states.quiz_id", "quizzes.id")
+      .select([
+        "users.uid",
+        "quizzes.qid",
+        "state",
+        "review_count",
+        "success_streak",
+        "interval_days",
+        "last_reviewed_at",
+        "next_review_at",
+        "fsrs_memory",
+      ])
+      .where("users.uid", "=", uid)
+      // 問題の一覧・by-ids と同じく、閲覧できるのは本人が作成した問題だけ。
+      .whereRef("quizzes.creator_id", "=", "users.id")
+      .where("user_quiz_states.next_review_at", "is not", null)
+      .where("user_quiz_states.next_review_at", "<", dueBefore)
+      .orderBy("user_quiz_states.next_review_at")
+      .orderBy("user_quiz_states.quiz_id")
+      .execute();
+
+    return rows.map(
+      (v) =>
+        new UserQuizState(
+          v.uid,
+          v.qid,
+          v.state,
+          v.review_count,
+          v.success_streak,
+          v.interval_days,
+          v.last_reviewed_at,
+          v.next_review_at,
+          deserializeFsrsMemory(v.fsrs_memory),
+        ),
+    );
+  }
+
   async findOrCreateForUpdate(uid: string, qid: string) {
     const client = this.clientManageer.getClient();
     if (!client.isTransaction) {

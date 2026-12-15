@@ -1,4 +1,8 @@
+import Quiz from "@/domains/Quiz/index.js";
+import QuizImage from "@/domains/QuizImage/index.js";
 import { InMemoryQuizAttachedTagsInfra } from "@/interfaces/infra/InMemory/QuizAttachedTagsInfra.js";
+import { InMemoryQuizImageInfra } from "@/interfaces/infra/InMemory/QuizImageInfra.js";
+import { InMemoryQuizImageStorage } from "@/interfaces/infra/InMemory/QuizImageStorage.js";
 import { InMemoryQuizInfra } from "@/interfaces/infra/InMemory/QuizInfra.js";
 import { InMemoryTagInfra } from "@/interfaces/infra/InMemory/TagInfra.js";
 import { MockTransactionManager } from "../../shared/MockTransactionManager.js";
@@ -22,6 +26,8 @@ describe("DeleteQuizUseCase", () => {
       quizRepository,
       tagRepository,
       quizAttachedTagsRepository,
+      new InMemoryQuizImageInfra(),
+      new InMemoryQuizImageStorage(),
     );
 
     // 事前にクイズを追加
@@ -57,5 +63,69 @@ describe("DeleteQuizUseCase", () => {
 
     const deletedTag1 = await tagRepository.findByLabel("tag1");
     expect(deletedTag1).toBeNull();
+  });
+
+  describe("画像のファイル", () => {
+    const setup = async () => {
+      const quizRepository = new InMemoryQuizInfra();
+      const quizImageRepository = new InMemoryQuizImageInfra();
+      const quizImageStorage = new InMemoryQuizImageStorage();
+      const deleteQuizUseCase = new DeleteQuizUseCase(
+        new MockTransactionManager(),
+        quizRepository,
+        new InMemoryTagInfra(),
+        new InMemoryQuizAttachedTagsInfra(),
+        quizImageRepository,
+        quizImageStorage,
+      );
+      for (const qid of ["deleted", "kept"]) {
+        await quizRepository.save(Quiz.create(qid, "問題", "答え", "owner"));
+        for (const position of [0, 1]) {
+          const image = QuizImage.create(qid, "answer", position, "image/png");
+          await quizImageRepository.save(image);
+          await quizImageStorage.save(image.fileName, new Uint8Array([1]));
+        }
+      }
+      const filesOf = async (qid: string) =>
+        (await quizImageRepository.findByQid(qid, "answer")).map(
+          (image) => image.fileName,
+        );
+      return { deleteQuizUseCase, quizRepository, quizImageStorage, filesOf };
+    };
+
+    it("削除したクイズの画像ファイルだけを消す", async () => {
+      const { deleteQuizUseCase, quizImageStorage, filesOf } = await setup();
+      const kept = await filesOf("kept");
+
+      await deleteQuizUseCase.execute({ qid: "deleted", uid: "owner" });
+
+      expect([...quizImageStorage.files.keys()]).toEqual(kept);
+    });
+
+    it("クイズの削除が失敗したら、ファイルは消さない", async () => {
+      const { deleteQuizUseCase, quizRepository, quizImageStorage } =
+        await setup();
+      vi.spyOn(quizRepository, "delete").mockRejectedValue(
+        new Error("db down"),
+      );
+
+      await expect(
+        deleteQuizUseCase.execute({ qid: "deleted", uid: "owner" }),
+      ).rejects.toThrow("db down");
+      expect(quizImageStorage.files.size).toBe(4);
+    });
+
+    it("ファイルの削除に失敗しても、クイズの削除は成功として扱う", async () => {
+      const { deleteQuizUseCase, quizRepository, quizImageStorage } =
+        await setup();
+      vi.spyOn(quizImageStorage, "delete").mockRejectedValue(
+        new Error("disk error"),
+      );
+
+      await expect(
+        deleteQuizUseCase.execute({ qid: "deleted", uid: "owner" }),
+      ).resolves.toBeUndefined();
+      expect(await quizRepository.findByQid("deleted")).toBeNull();
+    });
   });
 });

@@ -1,3 +1,4 @@
+import LearningStepMinutes from "../UserPreference/LearningStepMinutes.js";
 import type IReviewAlgorithm from "./IReviewAlgorithm.js";
 import type {
   ReviewJudgement,
@@ -6,6 +7,7 @@ import type {
 } from "./IReviewAlgorithm.js";
 import type { ReviewMemory, ReviewPhase } from "./ReviewMemory.js";
 import ReviewScheduler, {
+  LEGACY_LEARNING_STEP_MINUTES,
   MIN_RETRIEVABILITY_FOR_RETAINED,
   toReviewJudgement,
   UnreplayableReviewStateError,
@@ -24,13 +26,19 @@ const memoryOf = (phase: ReviewPhase): ReviewMemory => ({
 
 /** 想起確率を固定で返し、解答のたびに解答数を 1 増やして 1 日後を期限にする代替実装。 */
 class FixedReviewAlgorithm implements IReviewAlgorithm {
+  /** schedule が受け取った学習ステップの分数（呼ばれた順）。 */
+  readonly receivedLearningStepMinutes: number[] = [];
+
   constructor(private readonly fixedRetrievability: number) {}
 
   schedule(
     previous: ReviewSnapshot,
     judgement: ReviewJudgement,
     reviewedAt: Date,
+    _desiredRetention: number,
+    learningStepMinutes: number,
   ): ScheduledReview {
+    this.receivedLearningStepMinutes.push(learningStepMinutes);
     return {
       memory: memoryOf(judgement === 1 ? "review" : "relearning"),
       reviewCount: previous.reviewCount + 1,
@@ -90,8 +98,8 @@ describe("ReviewScheduler.estimateRetention", () => {
 describe("ReviewScheduler.resolvePreviousState", () => {
   const scheduler = new ReviewScheduler(new FixedReviewAlgorithm(0.5));
   const pastReviews = [
-    { judgement: 0, practicedAt: now },
-    { judgement: 1, practicedAt: minutesLater(1) },
+    { judgement: 0, practicedAt: now, learningStepMinutes: null },
+    { judgement: 1, practicedAt: minutesLater(1), learningStepMinutes: null },
   ];
 
   it("履歴が 0 件で未学習の状態は、そのまま返す", () => {
@@ -104,6 +112,7 @@ describe("ReviewScheduler.resolvePreviousState", () => {
       UserQuizState.create("owner", "q1"),
       1,
       now,
+      new LearningStepMinutes(1),
     );
     expect(() => scheduler.resolvePreviousState(answered, [])).toThrow(
       UnreplayableReviewStateError,
@@ -147,9 +156,37 @@ describe("ReviewScheduler.replayReviews", () => {
     const scheduler = new ReviewScheduler(new FixedReviewAlgorithm(0.5));
     expect(() =>
       scheduler.replayReviews("owner", "q1", [
-        { judgement: 3, practicedAt: now },
+        { judgement: 3, practicedAt: now, learningStepMinutes: null },
       ]),
     ).toThrow(RangeError);
+  });
+});
+
+describe("学習ステップの分数", () => {
+  it("解答の計算に、渡された分数を使う", () => {
+    const algorithm = new FixedReviewAlgorithm(0.5);
+
+    new ReviewScheduler(algorithm).scheduleReview(
+      UserQuizState.create("owner", "q1"),
+      0,
+      now,
+      new LearningStepMinutes(10),
+    );
+
+    expect(algorithm.receivedLearningStepMinutes).toEqual([10]);
+  });
+
+  it("再生では今の設定ではなく、解答ごとに記録された分数を使い、記録が無い解答は 1 分とする", () => {
+    const algorithm = new FixedReviewAlgorithm(0.5);
+
+    new ReviewScheduler(algorithm).replayReviews("owner", "q1", [
+      { judgement: 0, practicedAt: now, learningStepMinutes: null },
+      { judgement: 0, practicedAt: minutesLater(1), learningStepMinutes: 10 },
+      { judgement: 1, practicedAt: minutesLater(11), learningStepMinutes: 3 },
+    ]);
+
+    expect(LEGACY_LEARNING_STEP_MINUTES).toBe(1);
+    expect(algorithm.receivedLearningStepMinutes).toEqual([1, 10, 3]);
   });
 });
 

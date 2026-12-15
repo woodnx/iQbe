@@ -12,15 +12,17 @@ import {
   FSRS_PROFILE_VERSION,
 } from "./FsrsMemoryCodec.js";
 
-function createScheduler(desiredRetention?: number) {
+function createScheduler(desiredRetention?: number, learningStepMinutes = 1) {
+  // 段は 1 つに固定する。段の数を変えると、保存済みの記憶の learningSteps（今何段目か）の意味が変わるため。
+  const steps: [`${number}m`] = [`${learningStepMinutes}m`];
   return fsrs({
     ...(desiredRetention === undefined
       ? {}
       : { request_retention: desiredRetention }),
     enable_fuzz: false,
     enable_short_term: true,
-    learning_steps: ["1m"],
-    relearning_steps: ["1m"],
+    learning_steps: steps,
+    relearning_steps: steps,
   });
 }
 
@@ -59,8 +61,9 @@ export default class FsrsReviewAlgorithm implements IReviewAlgorithm {
     judgement: ReviewJudgement,
     reviewedAt: Date,
     desiredRetention: number,
+    learningStepMinutes: number,
   ): ScheduledReview {
-    const next = createScheduler(desiredRetention).next(
+    const next = createScheduler(desiredRetention, learningStepMinutes).next(
       toCard(previous, reviewedAt),
       dayjs(reviewedAt).toDate(),
       judgement === 1 ? Rating.Good : Rating.Again,
