@@ -2806,6 +2806,21 @@ integration("MySQL API integration", () => {
           path.join(dir, "migrations/migration_lock.toml"),
           'provider = "mysql"\n',
         );
+        // Prisma 7 は作業ディレクトリの prisma.config.ts を読み、--schema を
+        // 指定してもマイグレーションは config の migrations.path から探す。
+        // 本物の prisma/migrations を参照しないよう、一時ディレクトリ専用の
+        // config を --config で渡す。一時ディレクトリからは prisma/config を
+        // import できないため、defineConfig を使わずオブジェクトを直接書き出す。
+        const config = path.join(dir, "prisma.config.ts");
+        await writeFile(
+          config,
+          `export default {
+  schema: ${JSON.stringify(path.join(dir, "schema.prisma"))},
+  migrations: { path: ${JSON.stringify(path.join(dir, "migrations"))} },
+  datasource: { url: process.env.DATABASE_URL },
+};
+`,
+        );
         const prisma = ["node_modules/prisma/build/index.js", "migrate"];
         execFileSync(
           process.execPath,
@@ -2814,14 +2829,14 @@ integration("MySQL API integration", () => {
             "resolve",
             "--applied",
             "0_test_baseline",
-            "--schema",
-            path.join(dir, "schema.prisma"),
+            "--config",
+            config,
           ],
           { env: process.env, stdio: "pipe" },
         );
         execFileSync(
           process.execPath,
-          [...prisma, "deploy", "--schema", path.join(dir, "schema.prisma")],
+          [...prisma, "deploy", "--config", config],
           { env: process.env, stdio: "pipe" },
         );
       } finally {
