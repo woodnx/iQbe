@@ -2393,6 +2393,68 @@ integration("MySQL API integration", () => {
     ).toHaveLength(0);
   });
 
+  describe("workbook deletion", () => {
+    // 作成 API は自分の問題集にしかクイズを入れられないので、実データに合わせて
+    // 他人のクイズ q4 は他人の問題集へ移し、q3 は問題集なしにしておく
+    beforeEach(async () => {
+      await db
+        .updateTable("quizzes")
+        .set({ workbook_id: 2 })
+        .where("id", "=", 4)
+        .execute();
+      await db
+        .updateTable("quizzes")
+        .set({ workbook_id: null })
+        .where("id", "=", 3)
+        .execute();
+    });
+    const quizIds = async () =>
+      (await db.selectFrom("quizzes").select("id").orderBy("id").execute()).map(
+        (row) => Number(row.id),
+      );
+
+    it("deletes the workbook with its quizzes, their histories and tags, and keeps other quizzes", async () => {
+      const response = await app.request("/api/workbooks/book", {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([]);
+      expect(
+        await db.selectFrom("workbooks").select("wid").orderBy("id").execute(),
+      ).toEqual([{ wid: "other-book" }]);
+      expect(await quizIds()).toEqual([3, 4]);
+      // 消したクイズの解答履歴・お気に入り・マイリスト登録は CASCADE で消える
+      for (const table of [
+        "histories",
+        "favorites",
+        "mylists_quizzes",
+        "tagging",
+      ] as const)
+        expect(
+          await db
+            .selectFrom(table)
+            .select("quiz_id")
+            .where("quiz_id", "in", [1, 2])
+            .execute(),
+        ).toHaveLength(0);
+      // タグ a・b は消したクイズでしか使われていなかったので消える
+      expect(await db.selectFrom("tags").select("label").execute()).toEqual([]);
+    });
+
+    it("rejects deleting another user's workbook without touching its quizzes", async () => {
+      const response = await app.request("/api/workbooks/other-book", {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(404);
+      expect(await quizIds()).toEqual([1, 2, 3, 4]);
+      expect(
+        await db.selectFrom("workbooks").select("wid").orderBy("id").execute(),
+      ).toEqual([{ wid: "book" }, { wid: "other-book" }]);
+    });
+  });
+
   it("preserves single-create/update contracts and clears removed workbook references", async () => {
     const request = (body: object, method = "POST", url = "/api/quizzes") =>
       app.request(url, {
