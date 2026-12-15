@@ -2476,12 +2476,14 @@ integration("MySQL API integration", () => {
       category: 2,
     });
     expect(created.status).toBe(201);
-    expect(await created.text()).toBe("");
+    const createdBody = await created.json();
     const row = await db
       .selectFrom("quizzes")
       .select(["qid", "workbook_id"])
       .where("que", "=", "single-create")
       .executeTakeFirstOrThrow();
+    // 作成直後に答えの画像を送れるよう、作ったクイズの qid を返す
+    expect(createdBody).toEqual({ qid: row.qid });
     expect(await quizzes.findByQid(row.qid)).toMatchObject({
       wid: "book",
       anotherAnswer: "alternate",
