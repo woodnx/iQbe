@@ -242,12 +242,12 @@ export default function PracticeSceneChanger({
         />
       </Group>
       <Text ta="center">
-        <Text span fz={38} fw={700}>
+        <Text span fz={28} fw={700}>
           {nowNumber + 1}
         </Text>
         <Text span fz={18} fw={500}>
           {" "}
-          / {maxQuizSize}
+          {`/ ${maxQuizSize} 問目`}
         </Text>
       </Text>
       {quiz && (
