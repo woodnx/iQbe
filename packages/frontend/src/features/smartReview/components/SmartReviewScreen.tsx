@@ -235,7 +235,7 @@ export default function SmartReviewScreen() {
           }
         />
       </Group>
-      <Stack gap="xs" mb="xs">
+      <Stack gap={0} mb="xs">
         <QuizPositionLabel position={round.positionOf(items)} />
         {isRetry && (
           <Center>
