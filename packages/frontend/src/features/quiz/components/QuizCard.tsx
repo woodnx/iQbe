@@ -1,8 +1,10 @@
 import type { Quiz as ApiQuiz } from "@/utils/api-types";
-import { BoxProps, Button, Card, Flex, Group, Text } from "@mantine/core";
+import { Box, BoxProps, Button, Card, Flex, Group, Text } from "@mantine/core";
+import { IconPhoto } from "@tabler/icons-react";
 import { useState } from "react";
 import QuizDetailsMenu from "./QuizDetailesMenu";
 import QuizFavoriteButton from "./QuizFavoriteButton";
+import { QuizImage } from "./QuizImage";
 import QuizMylistButton from "./QuizMylistButton";
 import { QuizWorkbookBadge } from "./QuizWorkbookBadge";
 
@@ -29,6 +31,9 @@ export default function QuizCard({
   ...others
 }: Props) {
   const [innerIsHidden, setInnerIsHidden] = useState(isHidden);
+  // 一覧には最大 100 問並ぶので、画像は押されたときだけ描画して取得する
+  const [showsImages, setShowsImages] = useState(false);
+  const answerImages = quiz.answerImages ?? [];
   const color =
     coloring && quiz.judgement != null
       ? defineColor(quiz.judgement)
@@ -59,6 +64,39 @@ export default function QuizCard({
           </Text>
         )}
       </Text>
+      {!innerIsHidden && answerImages.length > 0 && (
+        <Box pt={5}>
+          <Group justify="flex-end">
+            <Button
+              size="xs"
+              variant="subtle"
+              color="gray"
+              leftSection={<IconPhoto size={14} />}
+              onClick={() => setShowsImages((shows) => !shows)}
+            >
+              {showsImages
+                ? "画像を隠す"
+                : `画像を表示（${answerImages.length}枚）`}
+            </Button>
+          </Group>
+          {showsImages && (
+            <Group justify="flex-end" gap="xs" pt={5}>
+              {answerImages.map((image, i) => (
+                <QuizImage
+                  key={image.imageId}
+                  qid={quiz.qid}
+                  imageId={image.imageId}
+                  alt={`答えの画像 ${i + 1}`}
+                  w={120}
+                  h={120}
+                  fit="contain"
+                  bg="gray.1"
+                />
+              ))}
+            </Group>
+          )}
+        </Box>
+      )}
       <Flex justify="space-between" align="center" pt={5}>
         <QuizMylistButton
           qid={quiz.qid}
