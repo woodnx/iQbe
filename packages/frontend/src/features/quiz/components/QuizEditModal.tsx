@@ -25,6 +25,8 @@ interface Props {
   qid: string;
   question: string;
   answer: string;
+  // フォームでは編集しないが、送らないとサーバー側で消えるため、そのまま送り返す
+  anotherAnswer?: string;
   wid?: string;
   category?: Category[];
   tags?: string[];
@@ -35,7 +37,7 @@ export default function ({
   id,
   innerProps,
 }: ContextModalProps<Props>) {
-  const { qid, ...formProps } = innerProps;
+  const { qid, anotherAnswer, ...formProps } = innerProps;
   const queryClient = useQueryClient();
   const { mutate } = useMutation({
     mutationKey: ["put", "/quizzes/{qid}"],
@@ -93,6 +95,7 @@ export default function ({
         json: {
           question,
           answer,
+          anotherAnswer,
           category,
           tags,
           wid,

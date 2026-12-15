@@ -15,7 +15,16 @@ interface Props {
 }
 
 export default function ({ quiz }: Props) {
-  const { qid, question, answer, workbook, tags, category, creatorId } = quiz;
+  const {
+    qid,
+    question,
+    answer,
+    anotherAnswer,
+    workbook,
+    tags,
+    category,
+    creatorId,
+  } = quiz;
   const uid = localStorage.getItem("uid");
   const isCreated = creatorId == uid;
 
@@ -59,6 +68,7 @@ export default function ({ quiz }: Props) {
                   qid,
                   question,
                   answer,
+                  anotherAnswer: anotherAnswer || undefined,
                   wid: workbook?.wid,
                   tags: tags?.map((tag) => tag.label),
                   category: category || undefined,
