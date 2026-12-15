@@ -1,5 +1,3 @@
-import { Button, Card, CardProps, Grid, Group, Textarea } from "@mantine/core";
-import { isNotEmpty, useForm } from "@mantine/form";
 import CategorySelector from "@/features/category/components/CategorySelector";
 import TagInput from "@/features/tag/components/TagInput";
 import WorkbookCreateAndSelector from "@/features/workbook/components/WorkbookCreateAndSelector";
@@ -7,6 +5,8 @@ import type {
   Category as ApiCategory,
   QuizInput as ApiQuizInput,
 } from "@/utils/api-types";
+import { Button, Card, CardProps, Grid, Group, Textarea } from "@mantine/core";
+import { isNotEmpty, useForm } from "@mantine/form";
 
 type QuizEditSubmitValues = ApiQuizInput;
 type Category = ApiCategory;
@@ -14,6 +14,7 @@ type Category = ApiCategory;
 interface QuizEditFormProps extends CardProps {
   question: string;
   answer: string;
+  anotherAnswer?: string;
   wid?: string;
   category?: Category[];
   tags?: string[];
@@ -24,6 +25,7 @@ interface QuizEditFormProps extends CardProps {
 export default function QuizEditForm({
   question,
   answer,
+  anotherAnswer,
   wid,
   category,
   tags,
@@ -35,6 +37,8 @@ export default function QuizEditForm({
     initialValues: {
       question,
       answer,
+      // 空欄で保存すると別解を消す
+      anotherAnswer: anotherAnswer ?? "",
       category,
       tags,
       wid,
@@ -42,6 +46,8 @@ export default function QuizEditForm({
     validate: {
       question: isNotEmpty(),
       answer: isNotEmpty(),
+      anotherAnswer: (value) =>
+        value.length > 256 ? "別解は256文字以内で入力してください" : null,
     },
   });
 
@@ -82,6 +88,15 @@ export default function QuizEditForm({
           {...form.getInputProps("answer")}
           placeholder="解答を入力"
           label="解答"
+          variant="filled"
+          autosize
+          mb="sm"
+          disabled={disabled}
+        />
+        <Textarea
+          {...form.getInputProps("anotherAnswer")}
+          placeholder="別解・正誤判定基準を入力（任意）"
+          label="別解・正誤判定基準"
           variant="filled"
           autosize
           mb="sm"

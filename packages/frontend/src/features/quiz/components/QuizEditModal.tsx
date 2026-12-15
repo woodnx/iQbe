@@ -1,7 +1,3 @@
-import { ContextModalProps } from "@mantine/modals";
-import { notifications } from "@mantine/notifications";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { InferRequestType } from "hono/client";
 import type {
   Category as ApiCategory,
   Quiz as ApiQuiz,
@@ -14,6 +10,10 @@ import {
   restoreQuerySnapshot,
   takeQuerySnapshot,
 } from "@/utils/queryCache";
+import { ContextModalProps } from "@mantine/modals";
+import { notifications } from "@mantine/notifications";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { InferRequestType } from "hono/client";
 
 import QuizEditForm from "./QuizEditForm";
 
@@ -25,19 +25,18 @@ interface Props {
   qid: string;
   question: string;
   answer: string;
-  // フォームでは編集しないが、送らないとサーバー側で消えるため、そのまま送り返す
   anotherAnswer?: string;
   wid?: string;
   category?: Category[];
   tags?: string[];
 }
 
-export default function ({
+export default function QuizEditModal({
   context,
   id,
   innerProps,
 }: ContextModalProps<Props>) {
-  const { qid, anotherAnswer, ...formProps } = innerProps;
+  const { qid, ...formProps } = innerProps;
   const queryClient = useQueryClient();
   const { mutate } = useMutation({
     mutationKey: ["put", "/quizzes/{qid}"],
@@ -86,6 +85,7 @@ export default function ({
   const submit = async ({
     question,
     answer,
+    anotherAnswer,
     tags,
     category,
     wid,

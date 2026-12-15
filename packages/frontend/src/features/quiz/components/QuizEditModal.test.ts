@@ -27,7 +27,7 @@ beforeEach(() => {
   mocks.formProps = [];
 });
 
-it("フォームにない別解も送り返し、編集しても別解が消えない", () => {
+it("今の別解をフォームに渡し、フォームで書き換えた別解を送る", () => {
   const closeModal = vi.fn();
   renderToString(
     createElement(QuizEditModal, {
@@ -42,17 +42,16 @@ it("フォームにない別解も送り返し、編集しても別解が消え�
     }),
   );
 
-  // 別解はフォームの入力欄には渡さない
-  expect(mocks.formProps[0]).not.toHaveProperty("anotherAnswer");
-  mocks.formProps[0].onSubmit?.({ question: "新しい問題", answer: "答え" });
+  expect(mocks.formProps[0]).toMatchObject({ anotherAnswer: "別解" });
+  mocks.formProps[0].onSubmit?.({
+    question: "問題",
+    answer: "答え",
+    anotherAnswer: "新しい別解",
+  });
 
   expect(mocks.mutate).toHaveBeenCalledWith(
     {
-      json: expect.objectContaining({
-        question: "新しい問題",
-        answer: "答え",
-        anotherAnswer: "別解",
-      }),
+      json: expect.objectContaining({ anotherAnswer: "新しい別解" }),
       param: { qid: "q1" },
     },
     expect.anything(),

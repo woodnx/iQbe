@@ -77,6 +77,7 @@ function RouteComponent() {
   const submit = ({
     question,
     answer,
+    anotherAnswer,
     category,
     tags,
     wid,
@@ -85,6 +86,7 @@ function RouteComponent() {
       json: {
         question,
         answer,
+        anotherAnswer,
         category,
         tags,
         wid,
