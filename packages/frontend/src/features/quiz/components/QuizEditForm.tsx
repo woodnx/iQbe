@@ -7,6 +7,7 @@ import type {
 } from "@/utils/api-types";
 import { Button, Card, CardProps, Grid, Group, Textarea } from "@mantine/core";
 import { isNotEmpty, useForm } from "@mantine/form";
+import type { ReactNode } from "react";
 
 type QuizEditSubmitValues = ApiQuizInput;
 type Category = ApiCategory;
@@ -20,6 +21,8 @@ interface QuizEditFormProps extends CardProps {
   tags?: string[];
   onSubmit?: (v: QuizEditSubmitValues) => void;
   disabled?: boolean;
+  /** 別解の下に置く、答えの画像の編集欄。作成前のクイズには qid が無いため、渡す側が作る。 */
+  answerImagesEditor?: ReactNode;
 }
 
 export default function QuizEditForm({
@@ -31,6 +34,7 @@ export default function QuizEditForm({
   tags,
   onSubmit = () => {},
   disabled,
+  answerImagesEditor,
   ...others
 }: QuizEditFormProps) {
   const form = useForm({
@@ -102,6 +106,7 @@ export default function QuizEditForm({
           mb="sm"
           disabled={disabled}
         />
+        {answerImagesEditor}
         <CategorySelector
           {...form.getInputProps("category")}
           mb="sm"

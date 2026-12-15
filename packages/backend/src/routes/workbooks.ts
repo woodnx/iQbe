@@ -19,7 +19,11 @@ import WorkbookController from "@/interfaces/controllers/Workbook/WorkbookContro
 import CategoryInfra from "@/interfaces/infra/CategoryInfra.js";
 import KyselyClientManager from "@/interfaces/infra/kysely/KyselyClientManager.js";
 import KyselyTransactionManager from "@/interfaces/infra/kysely/KyselyTransactionManager.js";
+import LocalQuizImageStorage, {
+  quizImageDirectory,
+} from "@/interfaces/infra/LocalQuizImageStorage.js";
 import { QuizAssignedTagsInfra } from "@/interfaces/infra/QuizAssignedTags.js";
+import QuizImageInfra from "@/interfaces/infra/QuizImageInfra.js";
 import QuizInfra from "@/interfaces/infra/QuizInfra.js";
 import TagInfra from "@/interfaces/infra/TagInfra.js";
 import WorkbookInfra from "@/interfaces/infra/WorkbookInfra.js";
@@ -43,6 +47,8 @@ const deleteWorkbookUseCase = new DeleteWorkbookUseCase(
   new QuizInfra(clientManager, new CategoryInfra(clientManager)),
   new TagInfra(clientManager),
   new QuizAssignedTagsInfra(clientManager),
+  new QuizImageInfra(clientManager),
+  new LocalQuizImageStorage(quizImageDirectory()),
 );
 const workbookController = new WorkbookController(
   getWorkbooksUseCase,

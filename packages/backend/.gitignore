@@ -12,3 +12,5 @@ src/allowed-server.json
 src/service-account.json
 
 .env
+# quiz images (QUIZ_IMAGE_DIR の既定の置き場所)
+storage

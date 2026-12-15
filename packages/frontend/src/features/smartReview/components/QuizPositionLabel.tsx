@@ -13,7 +13,8 @@ export function QuizPositionLabel({
       <Text span fz={28} fw={700}>
         {formatCount(position.number)}
       </Text>
-      <Text span fz="md" fw={500}>
+      <Text span fz={18} fw={500}>
+        {" "}
         {` / ${formatCount(position.total)} 問目`}
       </Text>
     </Text>

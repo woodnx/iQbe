@@ -71,6 +71,11 @@ export interface QuizDTO {
   isFavorite: boolean;
   registerdMylist?: MylistDTO[] | null;
   judgement?: number | null;
+  /** 答えの画像（表示順）。本体は GET /api/quizzes/:qid/images/:imageId で取得する。 */
+  answerImages?: QuizImageDTO[] | null;
+}
+export interface QuizImageDTO {
+  imageId: string;
 }
 export interface UserDTO {
   uid: string;

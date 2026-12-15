@@ -98,6 +98,16 @@ export type profile = {
     nickname: string | null;
     photoUrl: string | null;
 };
+export type quiz_images = {
+    id: Generated<number>;
+    image_id: string;
+    quiz_id: number;
+    role: string;
+    position: number;
+    file_name: string;
+    mime_type: string;
+    created: Timestamp;
+};
 export type quiz_reports = {
     quiz_id: number;
     user_id: number;
@@ -232,6 +242,7 @@ export type DB = {
     mylists_quizzes: mylists_quizzes;
     password_reset_tokens: password_reset_tokens;
     profile: profile;
+    quiz_images: quiz_images;
     quiz_reports: quiz_reports;
     quiz_visible_users: quiz_visible_users;
     quizzes: quizzes;

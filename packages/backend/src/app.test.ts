@@ -29,9 +29,11 @@ let temporary: string;
 beforeAll(async () => {
   process.env.DATABASE_URL ||= "mysql://test:test@127.0.0.1:3306/test";
   process.env.JWT_SECRET_KEY = "http-regression-test-secret";
+  temporary = await fs.mkdtemp(path.join(os.tmpdir(), "iqbe-hono-"));
+  // ルートの組み立て時に読まれるため、app.js を読み込む前に設定する。
+  process.env.QUIZ_IMAGE_DIR = path.join(temporary, "quiz-images");
   ({ createApp } = await import("./app.js"));
   ({ db } = await import("./database.js"));
-  temporary = await fs.mkdtemp(path.join(os.tmpdir(), "iqbe-hono-"));
   await fs.mkdir(path.join(temporary, "web"));
   await fs.mkdir(path.join(temporary, "public"));
   await fs.writeFile(
@@ -344,7 +346,7 @@ describe("validation and Hono RPC", () => {
     );
   });
 
-  it("accepts typed RPC JSON and returns the existing empty creation response", async () => {
+  it("accepts typed RPC JSON and returns the qid of the created quiz", async () => {
     const { AddQuizUseCase } =
       await import("./applications/usecases/Quiz/AddQuizUseCase.js");
     const add = vi
@@ -375,7 +377,7 @@ describe("validation and Hono RPC", () => {
       },
     });
     expect(response.status).toBe(201);
-    expect(await response.text()).toBe("");
+    expect(await response.json()).toEqual({ qid: "q" });
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         question: "Question",
@@ -648,6 +650,137 @@ describe("file uploads and static delivery", () => {
     expect(response.headers.get("access-control-allow-credentials")).toBe(
       "true",
     );
+  });
+});
+
+describe("quiz images", () => {
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
+  ]);
+
+  // DB の代わりにメモリ上の実装へ委譲し、ファイルは一時ディレクトリに実際に書く。
+  const mockRepositories = async () => {
+    const { default: Quiz } = await import("./domains/Quiz/index.js");
+    const { default: QuizInfra } =
+      await import("./interfaces/infra/QuizInfra.js");
+    const { default: QuizImageInfra } =
+      await import("./interfaces/infra/QuizImageInfra.js");
+    const { InMemoryQuizImageInfra } =
+      await import("./interfaces/infra/InMemory/QuizImageInfra.js");
+    const { default: Transactions } =
+      await import("./interfaces/infra/kysely/KyselyTransactionManager.js");
+    const quizzes = {
+      own: Quiz.create("own", "問題", "答え", user.uid),
+      others: Quiz.create("others", "問題", "答え", "someone-else"),
+    };
+    vi.spyOn(QuizInfra.prototype, "findByQid").mockImplementation(
+      async (qid) => quizzes[qid as keyof typeof quizzes] ?? null,
+    );
+    vi.spyOn(Transactions.prototype, "begin").mockImplementation((callback) =>
+      callback(),
+    );
+    const images = new InMemoryQuizImageInfra();
+    for (const method of [
+      "findByQid",
+      "findByImageId",
+      "lockQuiz",
+      "save",
+      "delete",
+    ] as const)
+      vi.spyOn(QuizImageInfra.prototype, method).mockImplementation(
+        // oxlint-disable-next-line typescript/no-explicit-any
+        (...args: any[]) => (images[method] as any)(...args),
+      );
+    return images;
+  };
+  const upload = (
+    qid: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    role = "answer",
+  ) => {
+    const form = new FormData();
+    form.append("role", role);
+    form.append("file", new File([bytes], "photo.png", { type: "image/png" }));
+    return app.request(`/api/quizzes/${qid}/images`, {
+      method: "POST",
+      body: form,
+    });
+  };
+
+  it("uploads, serves only through the API with private headers, and deletes", async () => {
+    const images = await mockRepositories();
+
+    const created = await upload("own", png);
+    expect(created.status).toBe(201);
+    const { imageId } = (await created.json()) as { imageId: string };
+    const [saved] = images.DB;
+    expect(saved.imageId).toBe(imageId);
+    expect(
+      await fs.readFile(path.join(temporary, "quiz-images", saved.fileName)),
+    ).toEqual(Buffer.from(png));
+
+    const served = await app.request(`/api/quizzes/own/images/${imageId}`);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/png");
+    expect(served.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png);
+
+    // 静的配信からは取得できない（SPA の index.html が返る）。
+    for (const url of [
+      `/quiz-images/${saved.fileName}`,
+      `/storage/quiz-images/${saved.fileName}`,
+    ])
+      expect(await (await app.request(url)).text()).toBe("<html>SPA</html>");
+
+    const deleted = await app.request(`/api/quizzes/own/images/${imageId}`, {
+      method: "DELETE",
+    });
+    expect(deleted.status).toBe(204);
+    expect(images.DB).toHaveLength(0);
+    await expect(
+      fs.access(path.join(temporary, "quiz-images", saved.fileName)),
+    ).rejects.toThrow();
+  });
+
+  it("answers 404 for other users' quizzes on every image endpoint", async () => {
+    const images = await mockRepositories();
+    const imageId = crypto.randomUUID();
+
+    expect((await upload("others", png)).status).toBe(404);
+    expect(
+      (await app.request(`/api/quizzes/others/images/${imageId}`)).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request(`/api/quizzes/others/images/${imageId}`, {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(404);
+    expect(images.DB).toHaveLength(0);
+  });
+
+  it("rejects non-images, unknown roles, missing files and malformed image IDs", async () => {
+    await mockRepositories();
+
+    expect(
+      (await upload("own", new TextEncoder().encode("<svg xmlns="))).status,
+    ).toBe(400);
+    expect((await upload("own", png, "question")).status).toBe(400);
+    const empty = new FormData();
+    empty.append("role", "answer");
+    expect(
+      (
+        await app.request("/api/quizzes/own/images", {
+          method: "POST",
+          body: empty,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await app.request("/api/quizzes/own/images/not-a-uuid")).status,
+    ).toBe(400);
   });
 });
 

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { StartedMySqlContainer } from "@testcontainers/mysql";
@@ -73,6 +73,9 @@ integration("MySQL API integration", () => {
     transactions = new Transactions(manager);
     quizzes = new QuizInfra(manager, new CategoryInfra(manager));
     bulk = new AddQuizzesUseCase(transactions, new QuizBulkInfra(manager));
+    process.env.QUIZ_IMAGE_DIR = await mkdtemp(
+      path.join(os.tmpdir(), "iqbe-quiz-images-"),
+    );
     const { createApp } = await import("./app.js");
     app = createApp({
       webRoot: process.cwd(),
@@ -98,6 +101,8 @@ integration("MySQL API integration", () => {
   afterAll(async () => {
     if (db) await db.destroy();
     if (container) await container.stop();
+    if (process.env.QUIZ_IMAGE_DIR)
+      await rm(process.env.QUIZ_IMAGE_DIR, { recursive: true, force: true });
   }, 30000);
   const t = (day: number) =>
     new Date(`2026-10-${String(day).padStart(2, "0")}T12:00:00Z`);
@@ -110,6 +115,7 @@ integration("MySQL API integration", () => {
       "histories",
       "mylists_quizzes",
       "quiz_visible_users",
+      "quiz_images",
       "quizzes",
       "workbooks",
       "mylists",
@@ -2470,12 +2476,14 @@ integration("MySQL API integration", () => {
       category: 2,
     });
     expect(created.status).toBe(201);
-    expect(await created.text()).toBe("");
+    const createdBody = await created.json();
     const row = await db
       .selectFrom("quizzes")
       .select(["qid", "workbook_id"])
       .where("que", "=", "single-create")
       .executeTakeFirstOrThrow();
+    // 作成直後に答えの画像を送れるよう、作ったクイズの qid を返す
+    expect(createdBody).toEqual({ qid: row.qid });
     expect(await quizzes.findByQid(row.qid)).toMatchObject({
       wid: "book",
       anotherAnswer: "alternate",
@@ -2806,6 +2814,21 @@ integration("MySQL API integration", () => {
           path.join(dir, "migrations/migration_lock.toml"),
           'provider = "mysql"\n',
         );
+        // Prisma 7 は作業ディレクトリの prisma.config.ts を読み、--schema を
+        // 指定してもマイグレーションは config の migrations.path から探す。
+        // 本物の prisma/migrations を参照しないよう、一時ディレクトリ専用の
+        // config を --config で渡す。一時ディレクトリからは prisma/config を
+        // import できないため、defineConfig を使わずオブジェクトを直接書き出す。
+        const config = path.join(dir, "prisma.config.ts");
+        await writeFile(
+          config,
+          `export default {
+  schema: ${JSON.stringify(path.join(dir, "schema.prisma"))},
+  migrations: { path: ${JSON.stringify(path.join(dir, "migrations"))} },
+  datasource: { url: process.env.DATABASE_URL },
+};
+`,
+        );
         const prisma = ["node_modules/prisma/build/index.js", "migrate"];
         execFileSync(
           process.execPath,
@@ -2814,14 +2837,14 @@ integration("MySQL API integration", () => {
             "resolve",
             "--applied",
             "0_test_baseline",
-            "--schema",
-            path.join(dir, "schema.prisma"),
+            "--config",
+            config,
           ],
           { env: process.env, stdio: "pipe" },
         );
         execFileSync(
           process.execPath,
-          [...prisma, "deploy", "--schema", path.join(dir, "schema.prisma")],
+          [...prisma, "deploy", "--config", config],
           { env: process.env, stdio: "pipe" },
         );
       } finally {
@@ -3101,4 +3124,135 @@ integration("MySQL API integration", () => {
     },
     120000,
   );
+  describe("quiz images", () => {
+    const png = (marker: number) =>
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, marker]);
+    const upload = (qid: string, bytes: Uint8Array<ArrayBuffer>) => {
+      const form = new FormData();
+      form.append("role", "answer");
+      form.append("file", new File([bytes], "a.png", { type: "image/png" }));
+      return app.request(`/api/quizzes/${qid}/images`, {
+        method: "POST",
+        body: form,
+      });
+    };
+
+    beforeEach(async () => {
+      // 統合テストのスキーマは db push で作るため、マイグレーションの SQL で作り直して確かめる。
+      await sql`DROP TABLE IF EXISTS quiz_images`.execute(db);
+      await applyMigration("20261215100000_add_quiz_images");
+    });
+
+    it("lists answer images in upload order on the quiz responses and serves them to the owner", async () => {
+      const ids: string[] = [];
+      for (const marker of [1, 2]) {
+        const response = await upload("q1", png(marker));
+        expect(response.status).toBe(201);
+        ids.push(((await response.json()) as { imageId: string }).imageId);
+      }
+
+      const response = await app.request("/api/quizzes/by-ids?qids=q1&qids=q2");
+      const body = (await response.json()) as {
+        qid: string;
+        answerImages: { imageId: string }[];
+      }[];
+      expect(
+        body.map(({ qid, answerImages }) => ({ qid, answerImages })),
+      ).toEqual([
+        { qid: "q1", answerImages: ids.map((imageId) => ({ imageId })) },
+        { qid: "q2", answerImages: [] },
+      ]);
+      const served = await app.request(`/api/quizzes/q1/images/${ids[1]}`);
+      expect(new Uint8Array(await served.arrayBuffer())).toEqual(png(2));
+      // 他人（uid: other）のクイズ q4 には追加できない。
+      expect((await upload("q4", png(3))).status).toBe(404);
+    });
+
+    it("keeps at most four images under concurrent uploads, with distinct positions", async () => {
+      const statuses = await Promise.all(
+        [1, 2, 3, 4, 5, 6].map(
+          async (marker) => (await upload("q1", png(marker))).status,
+        ),
+      );
+
+      expect(statuses.filter((status) => status === 201)).toHaveLength(4);
+      expect(statuses.filter((status) => status === 400)).toHaveLength(2);
+      const rows = await db
+        .selectFrom("quiz_images")
+        .select("position")
+        .orderBy("position")
+        .execute();
+      expect(rows.map((row) => row.position)).toEqual([0, 1, 2, 3]);
+    });
+
+    // 画像のファイルが、QUIZ_IMAGE_DIR に実際にあるか。
+    const imageFiles = async (qid: string) => {
+      const rows = await db
+        .selectFrom("quiz_images")
+        .innerJoin("quizzes", "quizzes.id", "quiz_images.quiz_id")
+        .select("quiz_images.file_name")
+        .where("quizzes.qid", "=", qid)
+        .execute();
+      return rows.map((row) =>
+        path.join(process.env.QUIZ_IMAGE_DIR!, row.file_name),
+      );
+    };
+    const exists = (file: string) =>
+      access(file).then(
+        () => true,
+        () => false,
+      );
+
+    it("removes the image rows and files when the quiz is deleted through the API", async () => {
+      // q1・q2 はタグが付いているが、API での削除はタグを外してから消す。
+      expect((await upload("q1", png(1))).status).toBe(201);
+      expect((await upload("q1", png(2))).status).toBe(201);
+      expect((await upload("q2", png(3))).status).toBe(201);
+      const deleted = await imageFiles("q1");
+      const kept = await imageFiles("q2");
+      expect(await Promise.all(deleted.map(exists))).toEqual([true, true]);
+
+      const response = await app.request("/api/quizzes/q1", {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(204);
+      expect(await Promise.all(deleted.map(exists))).toEqual([false, false]);
+      expect(await Promise.all(kept.map(exists))).toEqual([true]);
+      const rows = await db
+        .selectFrom("quiz_images")
+        .select("quiz_id")
+        .execute();
+      expect(rows).toEqual([{ quiz_id: 2 }]);
+    });
+
+    it("removes the image files of every quiz when the workbook is deleted, and keeps others", async () => {
+      // 問題集に入っていない自分のクイズ
+      await db
+        .insertInto("quizzes")
+        .values({
+          id: 5,
+          qid: "q5",
+          creator_id: 1,
+          que: "question",
+          ans: "answer",
+        })
+        .execute();
+      for (const qid of ["q1", "q3", "q5"])
+        expect((await upload(qid, png(1))).status).toBe(201);
+      const deleted = [
+        ...(await imageFiles("q1")),
+        ...(await imageFiles("q3")),
+      ];
+      const kept = await imageFiles("q5");
+
+      const response = await app.request("/api/workbooks/book", {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(200);
+      expect(await Promise.all(deleted.map(exists))).toEqual([false, false]);
+      expect(await Promise.all(kept.map(exists))).toEqual([true]);
+    });
+  });
 });

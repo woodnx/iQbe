@@ -228,7 +228,7 @@ export default function DefaultLayout() {
           color="gray"
           onClick={() => {
             setActiveLink("3");
-            navigate({ to: "/practice", search: { isTransfer: false } });
+            navigate({ to: "/training" });
           }}
         >
           <IconSchool size="2rem" />
