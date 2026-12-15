@@ -4,6 +4,7 @@ import { PracticeQuizIntro } from "@/features/practice/components/PracticeQuizIn
 import { PracticeSaveStatus } from "@/features/practice/components/PracticeSaveStatus";
 import type { Scene } from "@/features/practice/components/PracticeSceneChanger";
 import { useAttemptSaver } from "@/features/practice/useAttemptSaver";
+import { useShownQuiz } from "@/features/quiz/quizCache";
 import { useTimer } from "@/hooks";
 import { usePreferences } from "@/hooks/usePreferences";
 import type { SmartReviewItem, TodayReview } from "@/utils/api-types";
@@ -22,7 +23,7 @@ import {
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useRef, useState } from "react";
 import { loadSmartReview, type SmartReviewStep } from "../loadSmartReview";
 import { useReviewRound } from "../useReviewRound";
 import { QuizPositionLabel } from "./QuizPositionLabel";
@@ -69,6 +70,18 @@ function Finished({
       </Stack>
     </Card>
   );
+}
+
+/**
+ * 表示中の問題を、演習中の編集が書き換えた内容に合わせて出す。今日の復習は問題を
+ * 一覧のキャッシュに置かないため、表示する 1 問をキャッシュ経由で読む。
+ */
+function ShownQuizController({
+  quiz,
+  scope,
+  ...props
+}: ComponentProps<typeof PracticeQuizController> & { scope: string }) {
+  return <PracticeQuizController quiz={useShownQuiz(quiz, scope)} {...props} />;
 }
 
 export default function SmartReviewScreen() {
@@ -232,8 +245,9 @@ export default function SmartReviewScreen() {
           </Center>
         )}
       </Stack>
-      <PracticeQuizController
+      <ShownQuizController
         key={`${item.itemId}:${generation}`}
+        scope={`${item.itemId}:${generation}`}
         quiz={quiz}
         scene={scene}
         ignoreLimit={3000}

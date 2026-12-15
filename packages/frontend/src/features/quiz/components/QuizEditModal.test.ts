@@ -6,14 +6,27 @@ import QuizEditModal from "./QuizEditModal";
 
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
+  queryClient: {},
+  mutationOptions: undefined as
+    | { onSuccess?: (data: unknown, variables: unknown) => Promise<void> }
+    | undefined,
+  fetchQuizzesByIds: vi.fn(),
+  replaceQuizInCaches: vi.fn(),
   formProps: [] as Array<
     Record<string, unknown> & { onSubmit?: (v: QuizInput) => void }
   >,
 }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQueryClient: () => ({}),
-  useMutation: () => ({ mutate: mocks.mutate }),
+  useQueryClient: () => mocks.queryClient,
+  useMutation: (options: typeof mocks.mutationOptions) => {
+    mocks.mutationOptions = options;
+    return { mutate: mocks.mutate };
+  },
+}));
+vi.mock("../quizCache", () => ({
+  fetchQuizzesByIds: mocks.fetchQuizzesByIds,
+  replaceQuizInCaches: mocks.replaceQuizInCaches,
 }));
 vi.mock("./QuizEditForm", () => ({
   default: (props: (typeof mocks.formProps)[number]) => {
@@ -24,6 +37,8 @@ vi.mock("./QuizEditForm", () => ({
 
 beforeEach(() => {
   mocks.mutate.mockReset();
+  mocks.fetchQuizzesByIds.mockReset();
+  mocks.replaceQuizInCaches.mockReset();
   mocks.formProps = [];
 });
 
@@ -81,4 +96,46 @@ it("答えの画像は編集欄に渡し、フォームの値としては渡さ�
     items: [{ id: "a" }, { id: "b" }],
     busy: false,
   });
+});
+
+it("保存できたら、サーバーから取り直した内容でキャッシュを差し替える", async () => {
+  renderToString(
+    createElement(QuizEditModal, {
+      id: "edit",
+      context: { closeModal: vi.fn() } as never,
+      innerProps: { qid: "q1", question: "問題", answer: "答え" },
+    }),
+  );
+  const fresh = { qid: "q1", question: "新しい問題" };
+  mocks.fetchQuizzesByIds.mockResolvedValue([fresh]);
+
+  await mocks.mutationOptions?.onSuccess?.(undefined, {
+    param: { qid: "q1" },
+    json: {},
+  });
+
+  expect(mocks.fetchQuizzesByIds).toHaveBeenCalledWith(["q1"]);
+  expect(mocks.replaceQuizInCaches).toHaveBeenCalledWith(
+    mocks.queryClient,
+    fresh,
+  );
+});
+
+it("取り直しに失敗しても、保存の成功は失敗にしない", async () => {
+  renderToString(
+    createElement(QuizEditModal, {
+      id: "edit",
+      context: { closeModal: vi.fn() } as never,
+      innerProps: { qid: "q1", question: "問題", answer: "答え" },
+    }),
+  );
+  mocks.fetchQuizzesByIds.mockRejectedValue(new Error("network"));
+
+  await expect(
+    mocks.mutationOptions?.onSuccess?.(undefined, {
+      param: { qid: "q1" },
+      json: {},
+    }),
+  ).resolves.toBeUndefined();
+  expect(mocks.replaceQuizInCaches).not.toHaveBeenCalled();
 });

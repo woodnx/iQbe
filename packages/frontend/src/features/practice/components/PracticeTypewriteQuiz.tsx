@@ -74,6 +74,15 @@ export function PracticeTypewriteQuiz({
     onSceneChanged(quizScene);
   }, [quizScene]);
 
+  // useTypewriter は問題文が変わると表示を空に戻す。判定中（編集ボタンを押せるのはこのときだけ）に
+  // 問題文が編集されたら、新しい問題文を最後まで出し直す。
+  const onQuestionChanged = useEffectEvent(() => {
+    if (quizScene === "judging") typewriter.stop();
+  });
+  useEffect(() => {
+    onQuestionChanged();
+  }, [question]);
+
   const throughval =
     100 - ((ignoreLimit - ignoreTimer.time) / ignoreLimit) * 100;
   const countval =

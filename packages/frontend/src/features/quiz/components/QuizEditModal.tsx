@@ -16,6 +16,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
 import { useState } from "react";
 
+import { fetchQuizzesByIds, replaceQuizInCaches } from "../quizCache";
 import {
   QUIZ_IMAGE_THUMBNAIL_SIZE,
   quizImageQueryKey,
@@ -129,6 +130,17 @@ export default function QuizEditModal({
       );
 
       return { previousQuizzes };
+    },
+    // タグ・カテゴリ・問題集は楽観的更新では書き換えきれないので、保存できたら
+    // サーバーから取り直して差し替える。演習の一覧は取り直さないため、これが無いと
+    // 古い値のまま表示され、もう一度編集すると古い値で上書きしてしまう。
+    onSuccess: async (_, { param }) => {
+      try {
+        const [fresh] = await fetchQuizzesByIds([param.qid]);
+        if (fresh) replaceQuizInCaches(queryClient, fresh);
+      } catch {
+        // 取り直せなくても保存はできている。一覧は下の invalidateQueries で取り直す
+      }
     },
     onError: (_, __, context) => {
       const rollback = context as
