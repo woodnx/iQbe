@@ -3,6 +3,7 @@ import { ContextModalProps } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { IconTrash } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { InferRequestType } from "hono/client";
 import type { Workbook as ApiWorkbook } from "@/utils/api-types";
 import { readResponse, rpc } from "@/utils/client";
@@ -29,6 +30,7 @@ const WorkbookDeleteModal = ({
 }: ContextModalProps<WorkbookDeleteModalInnerProps>) => {
   const { wid } = innerProps;
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { mutate } = useMutation({
     mutationKey: ["delete", "/workbooks/{wid}"],
     mutationFn: (
@@ -101,6 +103,7 @@ const WorkbookDeleteModal = ({
             title: "問題集を削除しました",
             message: "",
           });
+          navigate({ to: "/" });
         },
         onError: () => {
           notifications.show({
