@@ -149,12 +149,13 @@ export default class PracticeUseCase {
     const savedResult = await this.findSavedAttemptResult(requested);
     if (savedResult) return savedResult;
 
-    const canonicalRequest = await this.resolveCanonicalRequest(requested);
-    if (!canonicalRequest) return QUIZ_NOT_FOUND;
+    const resolved = await this.resolveCanonicalRequest(requested);
+    if (!resolved) return QUIZ_NOT_FOUND;
+    const { request: canonicalRequest, isOwnQuiz } = resolved;
 
     try {
       const confirmed = await this.transactionManager.begin(
-        () => this.recordNewAttempt(canonicalRequest),
+        () => this.recordNewAttempt(canonicalRequest, isOwnQuiz),
         // 既定の REPEATABLE READ だと、ロック待ちの前に読んだスナップショットを使い続け、
         // 先に確定した解答が見えない
         // （https://dev.mysql.com/doc/refman/9.1/en/innodb-transaction-isolation-levels.html ）。
@@ -182,12 +183,16 @@ export default class PracticeUseCase {
     }
   }
 
+  /**
+   * 保存値の qid にそろえた解答と、本人が作成した問題か（開始時の対象の選び方と同じ条件）を返す。
+   * 作成者はトランザクションの外で読むが、開始後に変わった問題は読み取りのたびに閲覧不可と判定される。
+   */
   private async resolveCanonicalRequest(
     requested: History,
-  ): Promise<History | null> {
+  ): Promise<{ request: History; isOwnQuiz: boolean } | null> {
     const quiz = await this.quizRepository.findByQid(requested.qid);
     if (!quiz) return null;
-    return new History(
+    const request = new History(
       quiz.qid,
       requested.uid,
       requested.pressedWordPosition,
@@ -200,6 +205,7 @@ export default class PracticeUseCase {
       null,
       requested.reviewSessionItemId,
     );
+    return { request, isOwnQuiz: quiz.isEditable(requested.uid) };
   }
 
   private async findSavedAttemptResult(
@@ -216,15 +222,19 @@ export default class PracticeUseCase {
           clientAttemptId,
         );
         if (!saved) return null;
-        const canonicalRequest = await this.resolveCanonicalRequest(requested);
-        return this.replaySavedAttempt(saved, canonicalRequest ?? requested);
+        const resolved = await this.resolveCanonicalRequest(requested);
+        return this.replaySavedAttempt(saved, resolved?.request ?? requested);
       },
       { isolationLevel: "repeatable read" },
     );
   }
 
+  /**
+   * @param isOwnQuiz 本人が作成した問題か。演習で間違えた問題を今の復習セッションに足すかの判断に使う。
+   */
   private async recordNewAttempt(
     requested: History,
+    isOwnQuiz: boolean,
   ): Promise<PracticeAttemptResult> {
     const { uid, qid, judgement, reviewSessionItemId } = requested;
     // ① 同じ問題への解答は、学習状態のロックを取った順に処理する。
@@ -329,15 +339,27 @@ export default class PracticeUseCase {
     // ⑤ 復習セッションの進み具合。
     if (reviewSession !== null) {
       await this.saveSessionAnswer(reviewSession.id, sessionAnswer);
-    } else if (judgement === CORRECT) {
-      // 別モードの正解でも、今日の復習セッションの同じ問題は片付いたものとする。
+    } else {
       const active =
         await this.reviewSessionRepository.findActiveByUidForUpdate(uid);
-      if (active !== null) {
+      if (active !== null && judgement === CORRECT) {
+        // 別モードの正解でも、今日の復習セッションの同じ問題は片付いたものとする。
         await this.saveSessionAnswer(
           active.id,
           active.completeByOtherMode(qid, practicedAt, placement.studyDate),
         );
+      } else if (active !== null) {
+        // 別モードで間違えた問題は、今の復習セッションの末尾に再表示待ちとして足す。
+        const addition = active.addRetryItem({
+          qid,
+          isAccessible: isOwnQuiz,
+          answeredAt: practicedAt,
+          dueAt: nextReviewAt,
+          today: placement.studyDate,
+        });
+        if (addition.kind === "ADDED") {
+          await this.reviewSessionRepository.addItem(active.id, addition.item);
+        }
       }
     }
 

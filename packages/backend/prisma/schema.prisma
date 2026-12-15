@@ -449,7 +449,7 @@ model review_session_items {
   quiz_id          BigInt?   @db.UnsignedBigInt
   // 初回の出題順（0 始まり）。
   position         Int       @db.UnsignedInt
-  // 開始時点の復習期限。
+  // 対象に加わった時点の復習期限（開始時、または演習で間違えて足したとき）。
   due_at           DateTime  @db.DateTime(0)
   // NULL は未解答。解き直しの時刻は列に持たず、user_quiz_states.next_review_at から読む。
   last_answered_at DateTime? @db.DateTime(0)

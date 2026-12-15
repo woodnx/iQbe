@@ -11,6 +11,7 @@ iQbe の設計と機能の説明への入口です。本文はリンク先に置
 - [0001 当日の完了と長期的な学習状態を分離する](decisions/0001-daily-completion-and-retention.md)
 - [0002 押し位置の集計対象を日別初回解答で識別する](decisions/0002-first-attempt-per-day.md)
 - [0003 学習ステップの分数を利用者ごとに設定し、解答ごとに記録する](decisions/0003-learning-step-per-user.md)
+- [0004 演習で間違えた問題を、進行中の今日の復習セッションに加える](decisions/0004-add-practice-mistakes-to-review-session.md)
 
 ## 作業中の計画
 

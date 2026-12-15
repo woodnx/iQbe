@@ -37,6 +37,40 @@ export type ReviewSessionAnswer =
   | Readonly<{ kind: "IGNORED"; reason: ReviewSessionIgnoredReason }>
   | Readonly<{ kind: "REJECTED"; reason: "QUIZ_MISMATCH" }>;
 
+/**
+ * 演習で間違えた問題として足す項目。まだ保存していないので id を持たない。
+ * 解答済み・未完了の項目として足し、解き直しの時刻は問題の復習期限から読む。
+ */
+export type NewReviewSessionItem = Readonly<{
+  qid: string;
+  /** 今ある項目（削除済み・閲覧不可も含む）の最大 + 1。 */
+  position: number;
+  /** 対象に加わった時点の復習期限（再表示の時刻）。 */
+  dueAt: Date;
+  /** 演習で間違えた時刻。 */
+  lastAnsweredAt: Date;
+}>;
+
+/**
+ * 演習で間違えた問題を足さない理由。
+ * - CLOSED: 閉じた復習セッション。
+ * - STARTED_BEFORE_TODAY: 前日以前に開始した復習セッション。
+ * - ALREADY_IN_SESSION: もう項目がある（正解済み・対象外も含む）。解き直しの時刻が延びるだけ。
+ * - DUE_AFTER_BOUNDARY: 再表示の時刻が対象の境界（dueBefore）以降。
+ * - NOT_ACCESSIBLE: 開始時の選び方では対象にならない（本人が作成した問題でない）。
+ */
+export type ReviewSessionAdditionIgnoredReason =
+  | "CLOSED"
+  | "STARTED_BEFORE_TODAY"
+  | "ALREADY_IN_SESSION"
+  | "DUE_AFTER_BOUNDARY"
+  | "NOT_ACCESSIBLE";
+
+/** 演習で間違えた問題を足すかどうか。ADDED なら item を保存する。 */
+export type ReviewSessionAddition =
+  | Readonly<{ kind: "ADDED"; item: NewReviewSessionItem }>
+  | Readonly<{ kind: "IGNORED"; reason: ReviewSessionAdditionIgnoredReason }>;
+
 /** 解答を記録した項目を作る。項目を進める手段を ReviewSession に限るため、外へは公開しない。 */
 function recordAnswer(
   item: ReviewSessionItem,
@@ -56,7 +90,8 @@ function recordAnswer(
 }
 
 /**
- * スマート復習の 1 回の取り組み。開始時点の対象を項目として固定する。
+ * スマート復習の 1 回の取り組み。開始時点の対象を項目にする。
+ * 開始後は、今日の復習以外の演習で間違えた問題だけを末尾に足す（addRetryItem）。
  * 進行中の復習セッションは 1 ユーザーにつき 1 つ（完了時刻が null のもの）。
  * 前日以前に開始したものは、次の開始で閉じて今日の対象で選び直す。
  */
@@ -70,7 +105,7 @@ export default class ReviewSession {
     private _dueBefore: Date,
     private _startedAt: Date,
     private _completedAt: Date | null,
-    /** 初回の出題順。 */
+    /** 出題順（position 順）。 */
     private _items: readonly ReviewSessionItem[],
   ) {}
 
@@ -172,6 +207,50 @@ export default class ReviewSession {
     if (ignored) return { kind: "IGNORED", reason: ignored };
 
     return this.apply(recordAnswer(item, answeredAt, answeredAt), answeredAt);
+  }
+
+  /**
+   * 今日の復習以外の演習で間違えた（不正解・スルー）問題を、再表示待ちの項目として末尾に足すか決める。
+   * 正解では足さないため、間違えたときだけ呼ぶ。
+   * @param isAccessible 本人が作成した問題か。開始時の選び方（作成者が本人）と同じ条件。
+   * @param dueAt 問題の新しい復習期限（再表示の時刻）。
+   * @param today 解答時刻の JST の学習日（YYYY-MM-DD）。
+   */
+  addRetryItem({
+    qid,
+    isAccessible,
+    answeredAt,
+    dueAt,
+    today,
+  }: {
+    qid: string;
+    isAccessible: boolean;
+    answeredAt: Date;
+    dueAt: Date;
+    today: string;
+  }): ReviewSessionAddition {
+    const ignore = (reason: ReviewSessionAdditionIgnoredReason) =>
+      ({ kind: "IGNORED", reason }) as const;
+
+    if (this._completedAt !== null) return ignore("CLOSED");
+    if (this.isStartedBefore(today)) return ignore("STARTED_BEFORE_TODAY");
+    // UNIQUE(session_id, quiz_id) のとおり、同じ問題は 1 回しか入れない。
+    if (this._items.some((item) => item.qid === qid)) {
+      return ignore("ALREADY_IN_SESSION");
+    }
+    // 開始時の対象と同じく、復習期限が境界より前の問題だけを対象にする。
+    if (dueAt.getTime() >= this._dueBefore.getTime()) {
+      return ignore("DUE_AFTER_BOUNDARY");
+    }
+    if (!isAccessible) return ignore("NOT_ACCESSIBLE");
+
+    // UNIQUE(session_id, position) は削除済みの項目にも効くので、全項目の最大 + 1 にする。
+    const position =
+      Math.max(-1, ...this._items.map((item) => item.position)) + 1;
+    return {
+      kind: "ADDED",
+      item: { qid, position, dueAt, lastAnsweredAt: answeredAt },
+    };
   }
 
   private reasonToIgnore(

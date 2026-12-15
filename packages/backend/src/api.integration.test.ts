@@ -1550,6 +1550,77 @@ integration("MySQL API integration", () => {
           active_user_id: null,
         });
       });
+
+      it("adds a quiz missed in another mode to the end of today's session as waiting for retry", async () => {
+        await learnedAndDue(1, "07:00:00");
+        await (await start()).json();
+
+        // 8:02 に自由演習で、セッションに無い q2 を不正解。再表示は 1 分後。
+        expect((await answer("q2", 0, "08:02:00")).status).toBe(200);
+        const waiting = await (await current(at("08:02:30"))).json();
+        expect(waiting.session.items).toMatchObject([
+          { qid: "q1", status: "UNANSWERED" },
+          {
+            qid: "q2",
+            status: "RETRY_WAITING",
+            retryDueAt: at("08:03:00").toISOString(),
+          },
+        ]);
+        // 足した問題はセッションに入るので、「演習で間違えた」数には数えない。
+        expect(waiting.today).toMatchObject({ targetCount: 2, addedCount: 0 });
+        expect(await itemRows()).toEqual([
+          expect.objectContaining({ quiz_id: 1, position: 0 }),
+          { quiz_id: 2, position: 1, due_at: at("08:03:00") },
+        ]);
+
+        // q1 を片付けて 8:03 になれば、足した q2 が解き直しとして出る。
+        await answer("q1", 1, "08:02:40");
+        const ready = (await (await current(at("08:03:00"))).json()).session;
+        expect(ready.items.at(-1)).toMatchObject({
+          qid: "q2",
+          status: "RETRY_READY",
+        });
+        expect(ready.nextItemId).toBe(itemIdOf(ready, "q2"));
+      });
+
+      it("does not add another user's quiz, or one whose retry time is past the session's boundary", async () => {
+        await learnedAndDue(1, "07:00:00");
+        await (await start()).json();
+
+        expect((await answer("q4", 0, "08:02:00")).status).toBe(200);
+        // 23:59:30 に間違えると、再表示（1 分後）が翌日 0 時を過ぎる。
+        expect((await answer("q3", 0, "23:59:30")).status).toBe(200);
+
+        expect(await itemRows()).toEqual([
+          expect.objectContaining({ quiz_id: 1, position: 0 }),
+        ]);
+      });
+
+      it("keeps a single item when misses are resent or sent at the same time", async () => {
+        await learnedAndDue(1, "07:00:00");
+        await (await start()).json();
+        const miss = (qid: string, clientAttemptId = randomUUID()) =>
+          postPractice({ qid, judgement: 0, pressedWord: 0, clientAttemptId });
+
+        const sameAttempt = randomUUID();
+        const responses = await atMorning(
+          () =>
+            Promise.all([
+              miss("q2", sameAttempt),
+              miss("q2", sameAttempt),
+              miss("q2"),
+              miss("q3"),
+            ]),
+          at("08:02:00"),
+        );
+
+        expect(responses.map(({ status }) => status)).toEqual([
+          200, 200, 200, 200,
+        ]);
+        const rows = await itemRows();
+        expect(rows.map(({ quiz_id }) => quiz_id).sort()).toEqual([1, 2, 3]);
+        expect(rows.map(({ position }) => position)).toEqual([0, 1, 2]);
+      });
     });
 
     describe("answers saved through ReviewSessionInfra", () => {
