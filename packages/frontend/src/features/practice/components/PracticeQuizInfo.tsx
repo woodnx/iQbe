@@ -6,7 +6,16 @@ import type {
   Mylist as ApiMylist,
   Workbook as ApiWorkbook,
 } from "@/utils/api-types";
-import { Box, BoxProps, Group, Overlay, Stack, Text } from "@mantine/core";
+import {
+  ActionIcon,
+  Box,
+  BoxProps,
+  Group,
+  Overlay,
+  Stack,
+  Text,
+} from "@mantine/core";
+import { IconPencil } from "@tabler/icons-react";
 
 type Mylist = ApiMylist;
 type Workbook = ApiWorkbook;
@@ -19,6 +28,8 @@ interface Props extends BoxProps {
   isFavorite?: boolean;
   registeredMylist?: Mylist[];
   visible: boolean;
+  // 渡されたときだけ編集ボタンを出す（自分が作ったクイズのみ）
+  onEdit?: () => void;
 }
 
 export function PracticeQuizInfo({
@@ -29,6 +40,7 @@ export function PracticeQuizInfo({
   isFavorite = false,
   registeredMylist = [],
   visible,
+  onEdit,
   ...other
 }: Props) {
   const isMobile = useIsMobile();
@@ -48,7 +60,19 @@ export function PracticeQuizInfo({
           )}
         </Stack>
 
-        <QuizFavoriteButton qid={qid} isFavorite={isFavorite} key={qid} />
+        <Group gap="xs">
+          {onEdit ? (
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label="クイズを編集"
+              onClick={onEdit}
+            >
+              <IconPencil />
+            </ActionIcon>
+          ) : null}
+          <QuizFavoriteButton qid={qid} isFavorite={isFavorite} key={qid} />
+        </Group>
       </Group>
       <Group justify="space-between" m={0} mt="sm">
         <QuizMylistButton
