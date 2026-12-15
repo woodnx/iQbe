@@ -18,6 +18,7 @@ export const openQuizEditModal = (quiz: Quiz) =>
       wid: quiz.workbook?.wid,
       tags: quiz.tags?.map((tag) => tag.label),
       category: quiz.category || undefined,
+      answerImages: quiz.answerImages ?? [],
     },
     size: "xl",
     zIndex: 200,

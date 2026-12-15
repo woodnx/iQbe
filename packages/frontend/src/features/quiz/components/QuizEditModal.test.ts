@@ -58,3 +58,27 @@ it("今の別解をフォームに渡し、フォームで書き換えた別解�
   );
   expect(closeModal).toHaveBeenCalledWith("edit");
 });
+
+it("答えの画像は編集欄に渡し、フォームの値としては渡さない", () => {
+  renderToString(
+    createElement(QuizEditModal, {
+      id: "edit",
+      context: { closeModal: vi.fn() } as never,
+      innerProps: {
+        qid: "q1",
+        question: "問題",
+        answer: "答え",
+        answerImages: [{ imageId: "a" }, { imageId: "b" }],
+      },
+    }),
+  );
+
+  const form = mocks.formProps[0];
+  expect(form).not.toHaveProperty("answerImages");
+  expect(
+    (form.answerImagesEditor as { props: Record<string, unknown> }).props,
+  ).toMatchObject({
+    items: [{ id: "a" }, { id: "b" }],
+    busy: false,
+  });
+});
