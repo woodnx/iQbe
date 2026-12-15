@@ -374,12 +374,16 @@ describe("PracticeUseCase.addPractice とスマート復習", () => {
   /** q1・q2 の順に項目を持つ復習セッションを作り、qid ごとの itemId を返す。 */
   async function startSession(
     sessions: InMemoryReviewSessionInfra,
-    { uid = UID, studyDate = TODAY } = {},
+    {
+      uid = UID,
+      studyDate = TODAY,
+      dueBefore = new Date(NOON_JST.getTime() + DAY),
+    } = {},
   ) {
     const id = await sessions.create({
       uid,
       studyDate,
-      dueBefore: new Date(NOON_JST.getTime() + DAY),
+      dueBefore,
       startedAt: new Date(NOON_JST.getTime() - MINUTE),
       targets: ["q1", "q2"].map((qid) => ({ qid, dueAt: NOON_JST })),
     });
@@ -629,5 +633,113 @@ describe("PracticeUseCase.addPractice とスマート復習", () => {
     expect((await itemOf(sessions, started.id, "q1"))?.completedAt).toEqual(
       NOON_JST,
     );
+  });
+
+  describe("別モードで間違えた問題を、今の復習セッションに足す", () => {
+    /** 復習セッションに入っていない問題 q3 と、他人が作成した問題 others を用意する。 */
+    function setUpWithExtraQuizzes() {
+      const context = setUp();
+      context.quizzes.DB.q3 = Quiz.create("q3", "問題文", "答え", UID);
+      context.quizzes.DB.others = Quiz.create(
+        "others",
+        "問題文",
+        "答え",
+        "someone",
+      );
+      return context;
+    }
+
+    it.each([
+      ["不正解", 0],
+      ["スルー", 2],
+    ])(
+      "%sなら、間違えた時刻を解答時刻として末尾に足し、再表示の時刻まで待たせる",
+      async (_, judgement) => {
+        const { useCase, sessions } = setUpWithExtraQuizzes();
+        const started = await startSession(sessions);
+
+        await useCase.addPractice(UID, "q3", judgement, 5, ATTEMPT_1);
+
+        const session = await sessions.findById(UID, started.id);
+        const added = session?.items.find((item) => item.qid === "q3");
+        const oneMinuteLater = new Date(NOON_JST.getTime() + MINUTE);
+        expect(added).toMatchObject({
+          position: 2,
+          dueAt: oneMinuteLater,
+          lastAnsweredAt: NOON_JST,
+          completedAt: null,
+          quizDueAt: oneMinuteLater,
+        });
+        expect(session?.progress(NOON_JST).items.at(-1)?.status).toBe(
+          "RETRY_WAITING",
+        );
+      },
+    );
+
+    it("同じ解答の再送でも、別の解答でも、項目は 1 つのまま", async () => {
+      const { useCase, sessions } = setUpWithExtraQuizzes();
+      const started = await startSession(sessions);
+
+      await useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_1);
+      await useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_1);
+      setNow(new Date(NOON_JST.getTime() + 2 * MINUTE));
+      await useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_2);
+
+      const session = await sessions.findById(UID, started.id);
+      expect(session?.items.filter((item) => item.qid === "q3")).toHaveLength(
+        1,
+      );
+    });
+
+    it("足したあとに正解すると、その項目を片付ける", async () => {
+      const { useCase, sessions } = setUpWithExtraQuizzes();
+      const started = await startSession(sessions);
+      await useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_1);
+      setNow(new Date(NOON_JST.getTime() + MINUTE));
+
+      await useCase.addPractice(UID, "q3", 1, 5, ATTEMPT_2);
+
+      expect((await itemOf(sessions, started.id, "q3"))?.completedAt).toEqual(
+        new Date(NOON_JST.getTime() + MINUTE),
+      );
+    });
+
+    it("再表示の時刻が対象の境界以降なら足さない", async () => {
+      const { useCase, sessions } = setUpWithExtraQuizzes();
+      // 23:50 に始めた復習セッションで、10 分後（翌日 0 時）に再表示する場合と同じ。
+      const started = await startSession(sessions, {
+        dueBefore: new Date(NOON_JST.getTime() + MINUTE),
+      });
+
+      await useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_1);
+
+      expect(await itemOf(sessions, started.id, "q3")).toBeUndefined();
+    });
+
+    it("他人が作成した問題、前日の復習セッション、正解では足さない", async () => {
+      const { useCase, sessions } = setUpWithExtraQuizzes();
+      const today = await startSession(sessions);
+      await useCase.addPractice(UID, "others", 0, 5, ATTEMPT_1);
+      await useCase.addPractice(UID, "q3", 1, 5, ATTEMPT_2);
+      expect((await sessions.findById(UID, today.id))?.items).toHaveLength(2);
+
+      const other = setUpWithExtraQuizzes();
+      const yesterday = await startSession(other.sessions, {
+        studyDate: "2026-11-15",
+      });
+      await other.useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_3);
+      expect(
+        (await other.sessions.findById(UID, yesterday.id))?.items,
+      ).toHaveLength(2);
+    });
+
+    it("進行中の復習セッションが無ければ何もしない", async () => {
+      const { useCase, sessions } = setUpWithExtraQuizzes();
+
+      const result = await useCase.addPractice(UID, "q3", 0, 5, ATTEMPT_1);
+
+      expect(result.ok).toBe(true);
+      expect(sessions.DB.size).toBe(0);
+    });
   });
 });

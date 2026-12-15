@@ -2,7 +2,9 @@ import DuplicateActiveReviewSessionError from "@/domains/ReviewSession/Duplicate
 import IReviewSessionRepository, {
   type NewReviewSession,
 } from "@/domains/ReviewSession/IReviewSessionRepository.js";
-import ReviewSession from "@/domains/ReviewSession/index.js";
+import ReviewSession, {
+  type NewReviewSessionItem,
+} from "@/domains/ReviewSession/index.js";
 import ReviewSessionItem from "@/domains/ReviewSession/ReviewSessionItem.js";
 import type { InMemoryUserQuizStateInfra } from "./UserQuizStateInfra.js";
 
@@ -58,6 +60,31 @@ export class InMemoryReviewSessionInfra implements IReviewSessionRepository {
     );
     this.DB.set(sessionId, this.copy(session, { items }));
     if (closedAt !== null) await this.close(sessionId, closedAt);
+  }
+
+  async addItem(sessionId: bigint, item: NewReviewSessionItem): Promise<void> {
+    const session = this.DB.get(sessionId);
+    if (!session) throw new Error("Review session was not found");
+    // MySQL 版の UNIQUE(session_id, quiz_id)・UNIQUE(session_id, position) を再現する。
+    if (
+      session.items.some(
+        (saved) => saved.qid === item.qid || saved.position === item.position,
+      )
+    ) {
+      throw new Error("Duplicate review session item");
+    }
+    const added = new ReviewSessionItem(
+      this.nextItemId++,
+      item.qid,
+      item.position,
+      item.dueAt,
+      item.lastAnsweredAt,
+      null,
+    );
+    this.DB.set(
+      sessionId,
+      this.copy(session, { items: [...session.items, added] }),
+    );
   }
 
   async listQidsStartedOn(uid: string, studyDate: string): Promise<string[]> {

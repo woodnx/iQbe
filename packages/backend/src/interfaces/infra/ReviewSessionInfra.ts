@@ -1,5 +1,7 @@
 import DuplicateActiveReviewSessionError from "@/domains/ReviewSession/DuplicateActiveReviewSessionError.js";
-import ReviewSession from "@/domains/ReviewSession/index.js";
+import ReviewSession, {
+  type NewReviewSessionItem,
+} from "@/domains/ReviewSession/index.js";
 import IReviewSessionRepository, {
   type NewReviewSession,
 } from "@/domains/ReviewSession/IReviewSessionRepository.js";
@@ -72,6 +74,35 @@ export default class ReviewSessionInfra implements IReviewSessionRepository {
       .where("session_id", "=", toUnsignedId(sessionId))
       .execute();
     if (closedAt !== null) await this.close(sessionId, closedAt);
+  }
+
+  async addItem(sessionId: bigint, item: NewReviewSessionItem): Promise<void> {
+    // 復習セッションのロックの中で出題順を決めるため、同じトランザクションで足す。
+    this.requireTransaction("Adding a review session item");
+    // 一意制約違反は、ロックの取り忘れなどの不具合なので、握りつぶさずに投げる。
+    await this.clientManager
+      .getClient()
+      .insertInto("review_session_items")
+      .columns([
+        "session_id",
+        "quiz_id",
+        "position",
+        "due_at",
+        "last_answered_at",
+      ])
+      .expression((eb) =>
+        eb
+          .selectFrom("quizzes")
+          .select((eb) => [
+            eb.val(toUnsignedId(sessionId)).as("session_id"),
+            "quizzes.id",
+            eb.val(item.position).as("position"),
+            eb.val(item.dueAt).as("due_at"),
+            eb.val(item.lastAnsweredAt).as("last_answered_at"),
+          ])
+          .where("quizzes.qid", "=", item.qid),
+      )
+      .execute();
   }
 
   async findById(uid: string, id: bigint): Promise<ReviewSession | null> {

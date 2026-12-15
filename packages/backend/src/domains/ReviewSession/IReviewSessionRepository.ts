@@ -1,4 +1,4 @@
-import ReviewSession from "./index.js";
+import ReviewSession, { type NewReviewSessionItem } from "./index.js";
 import type ReviewSessionItem from "./ReviewSessionItem.js";
 
 export type NewReviewSession = Readonly<{
@@ -49,4 +49,9 @@ export default interface IReviewSessionRepository {
     item: ReviewSessionItem,
     closedAt: Date | null,
   ): Promise<void>;
+  /**
+   * ReviewSession.addRetryItem() が ADDED を返した項目を足す。ロックした復習セッションに対して、
+   * 同じトランザクションで呼ぶ。ロックの中で決めた出題順なので、一意制約には掛からない。
+   */
+  addItem(sessionId: bigint, item: NewReviewSessionItem): Promise<void>;
 }

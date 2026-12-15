@@ -5,7 +5,8 @@ const isValidTime = (time: Date | null) =>
   time === null || !Number.isNaN(time.getTime());
 
 /**
- * 復習セッションの対象項目 1 件。開始時に固定した問題と、この復習セッションの中だけの進み具合を持つ。
+ * 復習セッションの対象項目 1 件。対象の問題と、この復習セッションの中だけの進み具合を持つ。
+ * 開始時に作るほか、演習で間違えた問題を ReviewSession.addRetryItem() で末尾に足す。
  * 進み具合は ReviewSession の answer()・completeByOtherMode() からだけ変える。
  * この型は書き換え用のメソッドを持たず、コンストラクターは保存された状態の組み立て直しに使う。
  */
@@ -15,7 +16,7 @@ export default class ReviewSessionItem {
     /** 問題が削除されると null。 */
     private _qid: string | null,
     private _position: number,
-    /** 開始時点の復習期限。 */
+    /** 対象に加わった時点の復習期限（開始時、または演習で間違えて足したとき）。 */
     private _dueAt: Date,
     /** null は未解答。 */
     private _lastAnsweredAt: Date | null,

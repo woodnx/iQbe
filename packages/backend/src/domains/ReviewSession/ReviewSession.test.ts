@@ -216,3 +216,144 @@ describe("ReviewSession.completeByOtherMode", () => {
     });
   });
 });
+
+describe("ReviewSession.addRetryItem", () => {
+  const completed = (position: number) =>
+    new ReviewSessionItem(
+      BigInt(position + 1),
+      `q${position}`,
+      position,
+      DUE,
+      at("08:00:00"),
+      at("08:00:00"),
+      DUE,
+    );
+
+  const addition = (overrides: Partial<{ qid: string; dueAt: Date }> = {}) => ({
+    qid: "q9",
+    isAccessible: true,
+    answeredAt: at("08:10:00"),
+    dueAt: at("08:11:00"),
+    today: TODAY,
+    ...overrides,
+  });
+
+  /** ADDED の項目を保存し、問題の今の復習期限と一緒に読み直した状態を作る。 */
+  function withAdded(session: ReviewSession, quizDueAt: Date) {
+    const added = session.addRetryItem(addition());
+    if (added.kind !== "ADDED") throw new Error(`not added: ${added.kind}`);
+    const { qid, position, dueAt, lastAnsweredAt } = added.item;
+    return sessionOf([
+      ...session.items,
+      new ReviewSessionItem(
+        99n,
+        qid,
+        position,
+        dueAt,
+        lastAnsweredAt,
+        null,
+        quizDueAt,
+      ),
+    ]);
+  }
+
+  it("入っていない問題を、間違えた時刻を解答時刻として末尾に足す", () => {
+    const session = sessionOf([unanswered(0), unanswered(1)]);
+
+    expect(session.addRetryItem(addition())).toEqual({
+      kind: "ADDED",
+      item: {
+        qid: "q9",
+        position: 2,
+        dueAt: at("08:11:00"),
+        lastAnsweredAt: at("08:10:00"),
+      },
+    });
+  });
+
+  it("出題順は、削除済み・閲覧不可も含めた最大の番号 + 1。項目が無ければ 0", () => {
+    const deleted = new ReviewSessionItem(3n, null, 5, DUE, null, null);
+    const session = sessionOf([unanswered(0), unanswered(1, false), deleted]);
+
+    expect(session.addRetryItem(addition())).toMatchObject({
+      item: { position: 6 },
+    });
+    expect(sessionOf([]).addRetryItem(addition())).toMatchObject({
+      item: { position: 0 },
+    });
+  });
+
+  it("足した項目は再表示の時刻まで再表示待ちで、時刻が来たら出る", () => {
+    // 未解答の項目を出し切ったあとの状態で確かめる（未解答が残る間は未解答を先に出す）。
+    const session = withAdded(sessionOf([completed(0)]), at("08:11:00"));
+
+    const waiting = session.progress(at("08:10:30"));
+    expect(waiting.status).toBe("WAITING");
+    expect(waiting.nextAvailableAt).toEqual(at("08:11:00"));
+    expect(waiting.items.at(-1)?.status).toBe("RETRY_WAITING");
+
+    const ready = session.progress(at("08:11:00"));
+    expect(ready.status).toBe("READY");
+    expect(ready.nextItem?.qid).toBe("q9");
+  });
+
+  it("残りの項目がすべて削除された（まだ閉じていない）復習セッションにも足す", () => {
+    const deleted = new ReviewSessionItem(1n, null, 0, DUE, null, null);
+    const session = sessionOf([deleted]);
+    expect(session.hasNothingLeft(at("08:10:00"))).toBe(true);
+
+    expect(session.addRetryItem(addition())).toMatchObject({ kind: "ADDED" });
+  });
+
+  it.each([
+    [
+      "閉じた復習セッション",
+      sessionOf([unanswered(0)], { completedAt: at("08:00:00") }),
+      addition(),
+      "CLOSED",
+    ],
+    [
+      "前日に開始した復習セッション",
+      sessionOf([unanswered(0)], { studyDate: "2026-11-27" }),
+      addition(),
+      "STARTED_BEFORE_TODAY",
+    ],
+    [
+      "もう入っている問題",
+      sessionOf([unanswered(0)]),
+      addition({ qid: "q0" }),
+      "ALREADY_IN_SESSION",
+    ],
+    [
+      "再表示の時刻が対象の境界ちょうど",
+      sessionOf([unanswered(0)]),
+      addition({ dueAt: at("23:59:59") }),
+      "DUE_AFTER_BOUNDARY",
+    ],
+  ] as const)("%sには足さない", (_, session, input, reason) => {
+    expect(session.addRetryItem(input)).toEqual({ kind: "IGNORED", reason });
+  });
+
+  it("正解済み・閲覧不可の項目がある問題も、もう入っているものとして足さない", () => {
+    const session = sessionOf([
+      completed(0),
+      unanswered(1, false),
+      unanswered(2),
+    ]);
+
+    for (const qid of ["q0", "q1"]) {
+      expect(session.addRetryItem(addition({ qid }))).toEqual({
+        kind: "IGNORED",
+        reason: "ALREADY_IN_SESSION",
+      });
+    }
+  });
+
+  it("本人が作成した問題でなければ足さない", () => {
+    const session = sessionOf([unanswered(0)]);
+
+    expect(
+      session.addRetryItem({ ...addition(), isAccessible: false }),
+    ).toEqual({ kind: "IGNORED", reason: "NOT_ACCESSIBLE" });
+  });
+});
