@@ -693,7 +693,11 @@ describe("quiz images", () => {
       );
     return images;
   };
-  const upload = (qid: string, bytes: Uint8Array, role = "answer") => {
+  const upload = (
+    qid: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    role = "answer",
+  ) => {
     const form = new FormData();
     form.append("role", role);
     form.append("file", new File([bytes], "photo.png", { type: "image/png" }));

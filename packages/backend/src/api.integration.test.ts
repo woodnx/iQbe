@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { StartedMySqlContainer } from "@testcontainers/mysql";
@@ -3125,7 +3125,7 @@ integration("MySQL API integration", () => {
   describe("quiz images", () => {
     const png = (marker: number) =>
       new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, marker]);
-    const upload = (qid: string, bytes: Uint8Array) => {
+    const upload = (qid: string, bytes: Uint8Array<ArrayBuffer>) => {
       const form = new FormData();
       form.append("role", "answer");
       form.append("file", new File([bytes], "a.png", { type: "image/png" }));
@@ -3183,18 +3183,74 @@ integration("MySQL API integration", () => {
       expect(rows.map((row) => row.position)).toEqual([0, 1, 2, 3]);
     });
 
-    it("removes the image rows together with the quiz", async () => {
-      // q1・q2 はタグが付いていて削除できないため、タグの無い q3 を消す。
-      expect((await upload("q3", png(1))).status).toBe(201);
-      expect((await upload("q2", png(2))).status).toBe(201);
+    // 画像のファイルが、QUIZ_IMAGE_DIR に実際にあるか。
+    const imageFiles = async (qid: string) => {
+      const rows = await db
+        .selectFrom("quiz_images")
+        .innerJoin("quizzes", "quizzes.id", "quiz_images.quiz_id")
+        .select("quiz_images.file_name")
+        .where("quizzes.qid", "=", qid)
+        .execute();
+      return rows.map((row) =>
+        path.join(process.env.QUIZ_IMAGE_DIR!, row.file_name),
+      );
+    };
+    const exists = (file: string) =>
+      access(file).then(
+        () => true,
+        () => false,
+      );
 
-      await db.deleteFrom("quizzes").where("qid", "=", "q3").execute();
+    it("removes the image rows and files when the quiz is deleted through the API", async () => {
+      // q1・q2 はタグが付いているが、API での削除はタグを外してから消す。
+      expect((await upload("q1", png(1))).status).toBe(201);
+      expect((await upload("q1", png(2))).status).toBe(201);
+      expect((await upload("q2", png(3))).status).toBe(201);
+      const deleted = await imageFiles("q1");
+      const kept = await imageFiles("q2");
+      expect(await Promise.all(deleted.map(exists))).toEqual([true, true]);
 
+      const response = await app.request("/api/quizzes/q1", {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(204);
+      expect(await Promise.all(deleted.map(exists))).toEqual([false, false]);
+      expect(await Promise.all(kept.map(exists))).toEqual([true]);
       const rows = await db
         .selectFrom("quiz_images")
         .select("quiz_id")
         .execute();
       expect(rows).toEqual([{ quiz_id: 2 }]);
+    });
+
+    it("removes the image files of every quiz when the workbook is deleted, and keeps others", async () => {
+      // 問題集に入っていない自分のクイズ
+      await db
+        .insertInto("quizzes")
+        .values({
+          id: 5,
+          qid: "q5",
+          creator_id: 1,
+          que: "question",
+          ans: "answer",
+        })
+        .execute();
+      for (const qid of ["q1", "q3", "q5"])
+        expect((await upload(qid, png(1))).status).toBe(201);
+      const deleted = [
+        ...(await imageFiles("q1")),
+        ...(await imageFiles("q3")),
+      ];
+      const kept = await imageFiles("q5");
+
+      const response = await app.request("/api/workbooks/book", {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(200);
+      expect(await Promise.all(deleted.map(exists))).toEqual([false, false]);
+      expect(await Promise.all(kept.map(exists))).toEqual([true]);
     });
   });
 });

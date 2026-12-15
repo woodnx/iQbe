@@ -58,11 +58,15 @@ const editQuizUseCase = new EditQuizUseCase(
   tagInfra,
   quizAssignedTagsInfra,
 );
+const quizImageInfra = new QuizImageInfra(kyselyClientManager);
+const quizImageStorage = new LocalQuizImageStorage(quizImageDirectory());
 const deleteQuizUseCase = new DeleteQuizUseCase(
   kyselyTransactionManager,
   quizInfra,
   tagInfra,
   quizAssignedTagsInfra,
+  quizImageInfra,
+  quizImageStorage,
 );
 const quizController = new QuizController(
   quizInfra,
@@ -75,8 +79,6 @@ const quizController = new QuizController(
   ),
 );
 
-const quizImageInfra = new QuizImageInfra(kyselyClientManager);
-const quizImageStorage = new LocalQuizImageStorage(quizImageDirectory());
 const quizImageController = new QuizImageController(
   new AddQuizImageUseCase(
     kyselyTransactionManager,

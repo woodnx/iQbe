@@ -45,7 +45,9 @@ export class AddQuizImageUseCase {
     let created: QuizImage | undefined;
     try {
       return await this.transactionManager.begin(async () => {
-        await this.quizImageRepository.lockQuiz(command.qid);
+        // 確認の後にクイズが削除されていたら、存在しないクイズと同じく 404 にする。
+        if (!(await this.quizImageRepository.lockQuiz(command.qid)))
+          throw new ApiError().notFound("Quiz not found.");
         const images = await this.quizImageRepository.findByQid(
           command.qid,
           command.role,

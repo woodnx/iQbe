@@ -1,5 +1,8 @@
+import QuizImage from "@/domains/QuizImage/index.js";
 import Workbook from "@/domains/Workbook/index.js";
 import { InMemoryQuizAttachedTagsInfra } from "@/interfaces/infra/InMemory/QuizAttachedTagsInfra.js";
+import { InMemoryQuizImageInfra } from "@/interfaces/infra/InMemory/QuizImageInfra.js";
+import { InMemoryQuizImageStorage } from "@/interfaces/infra/InMemory/QuizImageStorage.js";
 import { InMemoryQuizInfra } from "@/interfaces/infra/InMemory/QuizInfra.js";
 import { InMemoryTagInfra } from "@/interfaces/infra/InMemory/TagInfra.js";
 import { InMemoryWorkbookInfra } from "@/interfaces/infra/InMemory/WorkbookInfra.js";
@@ -16,12 +19,16 @@ const setup = () => {
   const quizRepository = new InMemoryQuizInfra();
   const tagRepository = new InMemoryTagInfra();
   const quizAttachedTagsRepository = new InMemoryQuizAttachedTagsInfra();
+  const quizImageRepository = new InMemoryQuizImageInfra();
+  const quizImageStorage = new InMemoryQuizImageStorage();
   const deleteWorkbookUseCase = new DeleteWorkbookUseCase(
     transactionManager,
     workbookRepository,
     quizRepository,
     tagRepository,
     quizAttachedTagsRepository,
+    quizImageRepository,
+    quizImageStorage,
   );
   const addQuizUseCase = new AddQuizUseCase(
     transactionManager,
@@ -37,9 +44,18 @@ const setup = () => {
       wid,
       tagLabels,
     });
+  /** クイズに答えの画像を 1 枚付け、そのファイル名を返す。 */
+  const attachImage = async (qid: string) => {
+    const image = QuizImage.create(qid, "answer", 0, "image/png");
+    await quizImageRepository.save(image);
+    await quizImageStorage.save(image.fileName, new Uint8Array([1]));
+    return image.fileName;
+  };
 
   return {
     deleteWorkbookUseCase,
+    quizImageStorage,
+    attachImage,
     workbookRepository,
     quizRepository,
     tagRepository,
@@ -53,10 +69,13 @@ describe("DeleteWorkbookUseCase", () => {
       deleteWorkbookUseCase,
       workbookRepository,
       quizRepository,
+      quizImageStorage,
       addQuiz,
+      attachImage,
     } = setup();
     await workbookRepository.save(createWorkbook("private", "Owned", "owner"));
     const quiz = await addQuiz("private", "owner");
+    const imageFile = await attachImage(quiz.qid);
 
     await expect(
       deleteWorkbookUseCase.execute({ uid: "other", wid: "private" }),
@@ -65,6 +84,7 @@ describe("DeleteWorkbookUseCase", () => {
       await workbookRepository.findByWid("private", "owner"),
     ).not.toBeNull();
     expect(await quizRepository.findByQid(quiz.qid)).not.toBeNull();
+    expect(quizImageStorage.files.has(imageFile)).toBe(true);
   });
 
   it("問題集を削除して一覧を返せる", async () => {
@@ -117,5 +137,24 @@ describe("DeleteWorkbookUseCase", () => {
     // 削除したクイズでしか使っていないタグは消え、他でも使うタグは使用数が減って残る
     expect(await tagRepository.findByLabel("only-w1")).toBeNull();
     expect((await tagRepository.findByLabel("shared"))?.usageCount).toBe(1);
+  });
+
+  it("問題集のクイズの画像ファイルも消え、他の問題集の画像は残る", async () => {
+    const {
+      deleteWorkbookUseCase,
+      workbookRepository,
+      quizImageStorage,
+      addQuiz,
+      attachImage,
+    } = setup();
+    await workbookRepository.save(createWorkbook("w1", "First", "user-a"));
+    await workbookRepository.save(createWorkbook("w2", "Second", "user-a"));
+    await attachImage((await addQuiz("w1", "user-a")).qid);
+    await attachImage((await addQuiz("w1", "user-a")).qid);
+    const keptFile = await attachImage((await addQuiz("w2", "user-a")).qid);
+
+    await deleteWorkbookUseCase.execute({ uid: "user-a", wid: "w1" });
+
+    expect([...quizImageStorage.files.keys()]).toEqual([keptFile]);
   });
 });

@@ -17,7 +17,9 @@ export class InMemoryQuizImageInfra implements IQuizImageRepository {
     );
   }
 
-  async lockQuiz(): Promise<void> {}
+  async lockQuiz(): Promise<boolean> {
+    return true;
+  }
 
   async save(image: QuizImage): Promise<void> {
     this.DB.push(image);

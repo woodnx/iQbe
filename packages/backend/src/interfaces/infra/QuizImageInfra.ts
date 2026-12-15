@@ -58,16 +58,17 @@ export default class QuizImageInfra implements IQuizImageRepository {
     return row ? QuizImageInfra.toEntity(row) : null;
   }
 
-  async lockQuiz(qid: string): Promise<void> {
+  async lockQuiz(qid: string): Promise<boolean> {
     if (!this.clientManager.getActiveTransaction())
       throw new Error("Locking a quiz for its images requires a transaction");
-    await this.clientManager
+    const quiz = await this.clientManager
       .getClient()
       .selectFrom("quizzes")
       .select("id")
       .where("qid", "=", qid)
       .forUpdate()
       .executeTakeFirst();
+    return quiz !== undefined;
   }
 
   async save(image: QuizImage): Promise<void> {
