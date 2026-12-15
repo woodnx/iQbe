@@ -1,5 +1,49 @@
 # Changelog
 
+## [4.4.0](https://github.com/woodnx/iQbe/compare/v4.3.1...v4.4.0) (2026-12-15)
+
+
+### Features
+
+* **backend:** クイズの作成時に作ったクイズの qid を返す ([d02fcfb](https://github.com/woodnx/iQbe/commit/d02fcfb6e48fb6b380327abeb52ab16e02dd16fd)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **backend:** クイズの削除時に画像ファイルも削除する ([da617ff](https://github.com/woodnx/iQbe/commit/da617fff7a49d2f6f4aa2a68e7acfac30f8dbfe8)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **backend:** クイズの答えに画像を添付する API を追加 ([8016755](https://github.com/woodnx/iQbe/commit/80167557ed73cea10f83ca0432b8c9a01d2a5a6e)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **backend:** スマート復習の ReviewSession と開始・取得 API を追加 ([d248c10](https://github.com/woodnx/iQbe/commit/d248c10d93dc0e2c686a249f58f6a38d54c818e8)), closes [#315](https://github.com/woodnx/iQbe/issues/315)
+* **backend:** 個人設定を保存・取得する API を追加 ([07d7fde](https://github.com/woodnx/iQbe/commit/07d7fde9f599297d4fce6e8773347ebf074dbba8)), closes [#298](https://github.com/woodnx/iQbe/issues/298)
+* **backend:** 問題集を削除すると含まれるクイズも削除する ([dd35377](https://github.com/woodnx/iQbe/commit/dd35377a87c9621f42f67b8fd56f6a9de722ec80)), closes [#287](https://github.com/woodnx/iQbe/issues/287)
+* **backend:** 演習で間違えた問題を進行中の今日の復習セッションに再表示待ちとして加える ([b2d4b1d](https://github.com/woodnx/iQbe/commit/b2d4b1d9d29183a5d7bff023c548e10185f07338)), closes [#324](https://github.com/woodnx/iQbe/issues/324)
+* **backend:** 解答 API からスマート復習を進める ([c8ccd0f](https://github.com/woodnx/iQbe/commit/c8ccd0f058bcdf0ab2f44c275baf8a2702f9625a)), closes [#315](https://github.com/woodnx/iQbe/issues/315)
+* **backend:** 間違えた問題の再表示の分数を個人設定から使う ([ba2cd3c](https://github.com/woodnx/iQbe/commit/ba2cd3cebb398708ea2bd03d338ef17a17fea332)), closes [#298](https://github.com/woodnx/iQbe/issues/298)
+* **frontend:** 「今日の復習」カードで進み具合を割合の円で示す ([2aa04d5](https://github.com/woodnx/iQbe/commit/2aa04d5d2605cb11934aeafc9e43ae76d8be46a2)), closes [#315](https://github.com/woodnx/iQbe/issues/315)
+* **frontend:** 「今日の復習」カードを横の棒で進み具合を示す形にする ([dabd7e9](https://github.com/woodnx/iQbe/commit/dabd7e92d2a8ebbed8a703cdefadc487d7b60b33)), closes [#315](https://github.com/woodnx/iQbe/issues/315)
+* **frontend:** Thinking の秒数と演習の問題数を個人設定から使う ([fc5556c](https://github.com/woodnx/iQbe/commit/fc5556c08cd074eb57eb89c2726fba38f1a9d51b)), closes [#298](https://github.com/woodnx/iQbe/issues/298)
+* **frontend:** クイズの作成・編集で答えの画像を追加できるようにする ([7f568f8](https://github.com/woodnx/iQbe/commit/7f568f89d4ead84bb2758bdae90b7e4e020d1d6c)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **frontend:** クイズの別解を編集できるようにする ([a389084](https://github.com/woodnx/iQbe/commit/a3890846955f7d665d0531682da59e9b9b30171e))
+* **frontend:** クイズ一覧で答えの画像を表示できるようにする ([24513ff](https://github.com/woodnx/iQbe/commit/24513ff8301e79734f027d1f5384d78ac9c48b93)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **frontend:** スマート復習の画面とホームの「今日の復習」カードを追加 ([7067bed](https://github.com/woodnx/iQbe/commit/7067bede46fcf78032b2f476d42aa241f8bb3d78)), closes [#315](https://github.com/woodnx/iQbe/issues/315)
+* **frontend:** ホームの「今日の復習」カードで進み具合を円グラフで示す ([752e0ce](https://github.com/woodnx/iQbe/commit/752e0ce66952f68753fc1673dd8492f8203715bc)), closes [#315](https://github.com/woodnx/iQbe/issues/315)
+* **frontend:** 今日の復習カードと演習画面から個人設定を変更できるようにする ([e5d68e5](https://github.com/woodnx/iQbe/commit/e5d68e56cff2529ac4c7d5852631aa916f678d81)), closes [#298](https://github.com/woodnx/iQbe/issues/298)
+* **frontend:** 今日の復習で何問目かと再表示待ちの残り時間を表示する ([7778817](https://github.com/woodnx/iQbe/commit/7778817b92cf59c296e254c0b1119e7093b8fdaf))
+* **frontend:** 問題集の削除ダイアログでクイズと解答履歴も消えることを伝える ([8b1a143](https://github.com/woodnx/iQbe/commit/8b1a143ffdc18bd6cbccd4200b888cb227d4db35)), closes [#287](https://github.com/woodnx/iQbe/issues/287)
+* **frontend:** 問題集を削除したらトップページへ戻る ([fe32cbb](https://github.com/woodnx/iQbe/commit/fe32cbbdabe8327a44a05bc9405f80750f34ffa7)), closes [#287](https://github.com/woodnx/iQbe/issues/287)
+* **frontend:** 演習で答えの画像を表示する ([41f54d3](https://github.com/woodnx/iQbe/commit/41f54d38b6bf191939e5f714ee82122b15e42372)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **frontend:** 演習のボタンの帯の背景をぼかす ([25b3979](https://github.com/woodnx/iQbe/commit/25b39796d65513eea77f160c2e7716fde319e526)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **frontend:** 演習の判定ボタンと早押しボタンを画面下に固定する ([7b0dbf5](https://github.com/woodnx/iQbe/commit/7b0dbf522b97e1d522e042c8702d1aa9393276f2)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **frontend:** 演習中にクイズを編集できるようにする ([c2eaf79](https://github.com/woodnx/iQbe/commit/c2eaf794a47d93a1cc41532143d09796888709c5)), closes [#330](https://github.com/woodnx/iQbe/issues/330)
+* **frontend:** 演習画面の問題表示と「演習をやめる」の見た目を整える ([78f5670](https://github.com/woodnx/iQbe/commit/78f5670ea79bfe0cd2cb18bf913b853c5c3970ff))
+
+
+### Bug Fixes
+
+* **frontend:** クイズカードの別解を答えの段落の中に入れ子にしない ([bc426ec](https://github.com/woodnx/iQbe/commit/bc426ec87b1fcc35d34d9804cd639e0457a4014e))
+* **frontend:** クイズの編集から開いた問題集の新規作成を編集ダイアログの手前に表示する ([fe6f959](https://github.com/woodnx/iQbe/commit/fe6f959d85ef71205243f2f5094227ad7251172c))
+* **frontend:** クイズを編集すると別解が消える不具合を修正 ([143d266](https://github.com/woodnx/iQbe/commit/143d2666f46851c620b0453d9704e205e81aed0a))
+* **frontend:** スマホのフッターの演習ボタンで演習ページを開くようにする ([ef18ce9](https://github.com/woodnx/iQbe/commit/ef18ce934b944cc2e11fab0f0b6e3399184fb1ca))
+* **frontend:** 問題集の削除後にクイズ一覧と問題数のキャッシュも取り直す ([edbd8db](https://github.com/woodnx/iQbe/commit/edbd8dbe635d692379cfe93786f750f9dd677d05)), closes [#287](https://github.com/woodnx/iQbe/issues/287)
+* **frontend:** 問題集の発行年月日を入れて保存するとエラーになる不具合を修正 ([0324359](https://github.com/woodnx/iQbe/commit/032435928205113879d8813adec24526c45610d0))
+* **frontend:** 演習中にクイズを編集したあとの内容を表示に反映する ([48ecf94](https://github.com/woodnx/iQbe/commit/48ecf94ba137b66a9d69651a92cc039c59508202)), closes [#329](https://github.com/woodnx/iQbe/issues/329)
+* **frontend:** 演習履歴のカレンダーの印がスマホのフッターに重ならないようにする ([6ed6dbb](https://github.com/woodnx/iQbe/commit/6ed6dbbe5432e3d30c8114d68b141977fe4f147b))
+
 ## [4.3.1](https://github.com/woodnx/iQbe/compare/v4.3.0...v4.3.1) (2026-12-05)
 
 
