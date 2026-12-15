@@ -58,12 +58,12 @@ export default function QuizCard({
       <Text pt={10}>{quiz.question}</Text>
       <Text ta="right" pt={10}>
         {innerIsHidden ? hiddenButton : quiz.answer}
-        {!innerIsHidden && (
-          <Text pt={5} c="gray" fz="sm">
-            {quiz.anotherAnswer}
-          </Text>
-        )}
       </Text>
+      {!innerIsHidden && (
+        <Text pt={5} ta="right" c="gray" fz="sm">
+          {quiz.anotherAnswer}
+        </Text>
+      )}
       {!innerIsHidden && answerImages.length > 0 && (
         <Box pt={5}>
           <Group justify="flex-end">
