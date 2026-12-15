@@ -346,7 +346,7 @@ describe("validation and Hono RPC", () => {
     );
   });
 
-  it("accepts typed RPC JSON and returns the existing empty creation response", async () => {
+  it("accepts typed RPC JSON and returns the qid of the created quiz", async () => {
     const { AddQuizUseCase } =
       await import("./applications/usecases/Quiz/AddQuizUseCase.js");
     const add = vi
@@ -377,7 +377,7 @@ describe("validation and Hono RPC", () => {
       },
     });
     expect(response.status).toBe(201);
-    expect(await response.text()).toBe("");
+    expect(await response.json()).toEqual({ qid: "q" });
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         question: "Question",
